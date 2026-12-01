@@ -38,6 +38,7 @@
   --map-grid: #d0dbe6;
   --track-past: #b4c1cf;
   --fov: #5b6e82;
+  --lidar: #0f7a6c;           /* lidar returns: a teal apart from the navy track and the buoys */
 
   --font: "DM Sans", Inter, system-ui, sans-serif;
   --fs-title: 32px; --fs-section: 18px; --fs-kpi: 24px; --fs-lead: 34px; --fs-body: 14px; --fs-small: 12px;
@@ -112,6 +113,7 @@ button { cursor: pointer; }
 .perf-row > .chart-panel { grid-column: span 8; }
 .perf-row > #objects-panel { grid-column: span 4; }
 .perf-row.solo > .chart-panel { grid-column: 1 / -1; }
+.ai-perf > .panel { grid-column: span 3; }
 
 /* readouts: the divided KPI card, 2 x 2; speed leads */
 .readouts { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -132,7 +134,7 @@ button { cursor: pointer; }
 .segmented button { white-space: nowrap; }
 
 .rows .row { gap: 10px; }
-.rows .swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.rows .swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px var(--border); } /* the ring keeps white buoys visible */
 .rows .where { color: var(--muted); }
 .rows .val { margin-left: auto; font-weight: 500; }
 .rows .empty-line { color: var(--muted); padding: 10px 0; }
@@ -149,6 +151,8 @@ button { cursor: pointer; }
 .key-recent { width: 16px; height: 3px; border-radius: 2px; background: var(--accent); }
 .key-past { width: 16px; height: 6px; border-radius: 3px; background: var(--track-past); }
 .key-objects { width: 9px; height: 9px; border-radius: 50%; background: var(--text); }
+.key-lidar { width: 14px; height: 10px; background: radial-gradient(circle, var(--lidar) 1.5px, transparent 2px) 0 0 / 5px 5px; }
+.key-path { width: 16px; height: 0; border-top: 2px dashed var(--fov); }
 .key-fov { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 11px solid var(--accent-track); }
 
 .map { position: relative; flex: 1; min-height: 440px; border-radius: var(--radius-control); overflow: hidden; background: var(--map-bg); touch-action: none; }
@@ -196,6 +200,7 @@ button { cursor: pointer; }
 @media (max-width: 1100px) {
   .map-row > .map-panel, .map-row > .side, .cam-row > .cam-panel, .cam-row > .side,
   .perf-row > .chart-panel, .perf-row > #objects-panel { grid-column: 1 / -1; }
+  .ai-perf > .panel { grid-column: span 6; }
   .map-row > .side, .cam-row > .side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
 
@@ -219,7 +224,7 @@ button { cursor: pointer; }
   #e-rate { display: inline-flex; width: auto; }
   #e-rate button { flex: none; }
   .switcher .segmented button { padding: 0 8px; }
-  .tabbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 9;
+  .tabbar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 9;
     padding: 6px max(16px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
     background: var(--surface); border-top: 1px solid var(--border); }
   .tabbar button { min-height: 50px; border: 0; background: none; border-radius: 8px; display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 13px; color: var(--muted); }

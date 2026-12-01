@@ -14,7 +14,7 @@ if ! command -v cloudflared >/dev/null; then
   exit 1
 fi
 if ! nc -z localhost "$PORT" 2>/dev/null; then
-  echo "Nothing on port $PORT yet. Start \`make vrx\` and \`make race\` first (the public bridge starts with the race)." >&2
+  echo "Nothing on port $PORT yet. Start \`make vrx-race\` and \`make slalom\` first (the public bridge starts with the race)." >&2
   exit 1
 fi
 # refuse to open the tunnel unless the bridge behind it is really read-only

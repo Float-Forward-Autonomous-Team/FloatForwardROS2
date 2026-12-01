@@ -80,6 +80,10 @@ class SlalomRace(Node):
         self.touched = set()
         self.stale = False
         self.track = []
+        # how far the boat is from the planned line while racing: now, sum, count, worst (m)
+        self.off_line = None
+        self.off_sum = self.off_max = 0.0
+        self.off_count = 0
 
         self.gazebo = None  # connected once the world exists, see place_course
 
@@ -92,6 +96,7 @@ class SlalomRace(Node):
         self.marker_pub = self.create_publisher(MarkerArray, "race/markers", 10)
         self.geo_pub = self.create_publisher(GeoJSON, "race/course", 10)
         self.board_pub = self.create_publisher(CompressedImage, "race/scoreboard", 1)
+        self.progress_pub = self.create_publisher(String, "race/progress", 10)
         self.board = None  # what the scoreboard shows, see publish_status
         names = (
             "elapsed",
@@ -114,6 +119,7 @@ class SlalomRace(Node):
         self.create_timer(0.1, self.tick)
         self.create_timer(1.0, self.publish_course)
         self.create_timer(0.5, self.publish_scoreboard)
+        self.create_timer(0.5, self.publish_progress)
         # On wall time: simulation time stands still until the world has loaded.
         self.create_timer(5.0, self.report_waiting, clock=Clock(clock_type=ClockType.STEADY_TIME))
         self.get_logger().info("waiting for GPS, IMU and the boat's position")
@@ -232,10 +238,8 @@ class SlalomRace(Node):
         ok = True
         for i, (x, y, is_end) in enumerate(self.course.buoys):
             east, north = self.anchor.to_enu(x, y)
-            color = GREEN if is_end else WHITE
-            ok &= self.gazebo.spawn(
-                str(i + 1), x0 + east, y0 + north, self.p["buoy_radius"], color
-            )
+            name, color = ("end_buoy", GREEN) if is_end else (f"buoy_{i + 1}", WHITE)
+            ok &= self.gazebo.spawn(name, x0 + east, y0 + north, self.p["buoy_radius"], color)
         return ok
 
     def tick(self):
@@ -268,6 +272,12 @@ class SlalomRace(Node):
         self.path_index, (tx, ty) = pursue(
             self.course.path, self.path_index, self.x, self.y, self.p["lookahead"]
         )
+        if self.referee.started and not self.referee.finished:
+            # the path is a 0.5 m polyline: the nearest point is close enough to the line
+            self.off_line = math.dist(self.course.path[self.path_index], (self.x, self.y))
+            self.off_sum += self.off_line
+            self.off_count += 1
+            self.off_max = max(self.off_max, self.off_line)
         heading = self.yaw - self.anchor.yaw
         error = wrap(math.atan2(ty - self.y, tx - self.x) - heading)
         turn = self.p["heading_gain"] * error - (
@@ -327,6 +337,25 @@ class SlalomRace(Node):
         msg.header.frame_id = "race_scoreboard"
         msg.data = draw_scoreboard(*self.board, gates)
         self.board_pub.publish(msg)
+
+    def publish_progress(self):
+        """Publish the race figures for the public page as one JSON string, twice a second."""
+        if self.board is None:
+            return
+        _, values = self.board
+        gates = sum(1 for g in self.course.gates if g.side != 0)  # start and finish do not count
+        progress = {
+            "state": self.state,
+            "elapsed_s": round(values["elapsed"], 2),
+            "gates": gates,
+            "passed": int(values["passed"]),
+            "missed": int(values["missed"]),
+            "touched": int(values["touched"]),
+            "off_line_m": None if self.off_line is None else round(self.off_line, 2),
+            "off_line_mean_m": round(self.off_sum / self.off_count, 2) if self.off_count else None,
+            "off_line_max_m": round(self.off_max, 2) if self.off_count else None,
+        }
+        self.progress_pub.publish(String(data=json.dumps(progress)))
 
     def publish_course(self):
         """Publish the buoys, lines and track for the 3D and Map panels, once a second."""

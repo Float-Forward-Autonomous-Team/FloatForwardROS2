@@ -199,6 +199,20 @@ Change the course in
 `boat/config/race_slalom.yaml`. The start delay, gate scoring and race time use simulation time.
 To race again, stop both with Ctrl+C and start again, so the boat is back on its start platform.
 
+`make slalom` also starts the read-only bridge for the public live page (port 8766), with the front
+and the rear camera, a thinned top-down lidar scan (`public_lidar`, 2 scans a second) and the race
+figures on `/race/progress`; `make live` then shows the race on http://localhost:8090. The page's
+Sensors view (USV-01 only; the Energy boat has no camera) shows each camera and the lidar, and the
+Performance view shows the race, the distance off the planned path, the detector, the cameras and
+the lidar. While nothing is streaming, the page loops a recorded slalom. To record a new one:
+
+```bash
+make vrx-race      # terminal 1: wait until the boat has spawned
+make record        # terminal 2: stops by itself after the finish
+make slalom PERCEPTION=false   # terminal 3
+make replay-data   # afterwards: writes the race into live/data/usv01, at the boat's true speed
+```
+
 **If something doesn't work:**
 
 - **`port is already allocated`:** another container is using port 6080 or 8765, often a second

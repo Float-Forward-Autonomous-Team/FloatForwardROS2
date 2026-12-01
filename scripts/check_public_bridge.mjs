@@ -13,7 +13,12 @@ const ALLOWED = [
   /^\/obstacles\/markers$/,
   /^\/detections$/,
   /^\/detections\/inference_ms$/,
+  /^\/race\/state$/,
+  /^\/race\/progress$/,
+  /^\/race\/course$/,
   /^\/public\/cameras\/[a-z_]+\/compressed$/,
+  /^\/public\/camera_stats$/,
+  /^\/public\/lidar$/,
 ];
 
 const problems = [];
@@ -28,7 +33,7 @@ const done = (code) => {
 setTimeout(finish, 4000);
 
 ws.onerror = () => {
-  console.error(`Could not connect to ${url}. Is \`make race\` running?`);
+  console.error(`Could not connect to ${url}. Is \`make slalom\` or \`make race\` running?`);
   done(1);
 };
 

@@ -1,13 +1,14 @@
 """Simulation-only: publish Gazebo's ground-truth obstacle positions as Foxglove/RViz markers.
 
 Reads every model pose straight from Gazebo (/world/<world>/pose/info), keeps the
-configured obstacles that are within max_range of the boat, and publishes them as
-a MarkerArray in the boat's frame. Works only in simulation, since a real boat has no
-ground truth. Useful as a stand-in until a detection node exists, and later as the
-reference to check detections against.
+configured obstacles and the slalom buoys that are within max_range of the boat, and
+publishes them as a MarkerArray in the boat's frame. Works only in simulation, since a real
+boat has no ground truth. Useful as a stand-in until a detection node exists, and later as
+the reference to check detections against.
 """
 
 import math
+import re
 import signal
 import threading
 
@@ -23,7 +24,19 @@ COLORS = {
     "green": (0.1, 0.8, 0.2),
     "black": (0.15, 0.15, 0.15),
     "blue": (0.1, 0.3, 0.9),
+    "buoy": (0.95, 0.95, 0.95),
+    "end_buoy": (0.1, 0.75, 0.25),
 }
+# The slalom's buoys are named race_buoy_<run>_<label>, see gz_buoys.
+RACE_BUOY = re.compile(r"race_buoy_\d+_(\w+)")
+
+
+def obstacle_label(name, obstacles):
+    """Return the name to show for a Gazebo model, or None if it is not an obstacle."""
+    if name in obstacles:
+        return name
+    match = RACE_BUOY.fullmatch(name)
+    return match.group(1) if match else None
 
 
 def yaw_from_quaternion(q):
@@ -53,7 +66,8 @@ class ObstacleTruth(Node):
         self.gz = GzNode()
         topic = self.find_pose_topic(self.get_parameter("world").value)
         self.lock = threading.Lock()
-        self.poses = {}
+        self.poses = {}  # obstacle label -> pose
+        self.boat = None
         if not self.gz.subscribe(Pose_V, topic, self.on_poses):
             raise RuntimeError(f"could not subscribe to {topic}")
 
@@ -72,16 +86,19 @@ class ObstacleTruth(Node):
 
     def on_poses(self, msg):
         """Store the latest world pose of the boat and each tracked obstacle (gz thread)."""
-        wanted = self.obstacles | {self.boat_model}
-        latest = {p.name: p for p in msg.pose if p.name in wanted}
+        labelled = ((obstacle_label(p.name, self.obstacles), p) for p in msg.pose)
+        # replaced, not updated: a race removes the buoys of the one before it
+        latest = {label: p for label, p in labelled if label is not None}
+        boat = next((p for p in msg.pose if p.name == self.boat_model), None)
         with self.lock:
-            self.poses.update(latest)
+            self.poses = latest
+            self.boat = boat or self.boat
 
     def publish_markers(self):
         """Publish a cylinder and a name label for every obstacle near the boat."""
         with self.lock:
-            boat = self.poses.get(self.boat_model)
-            obstacles = [self.poses[n] for n in self.obstacles if n in self.poses]
+            boat = self.boat
+            obstacles = sorted(self.poses.items())
         if boat is None:
             return
 
@@ -90,7 +107,7 @@ class ObstacleTruth(Node):
         cos_y, sin_y = math.cos(yaw), math.sin(yaw)
         stamp = self.get_clock().now().to_msg()
         markers = MarkerArray()
-        for i, obs in enumerate(sorted(obstacles, key=lambda p: p.name)):
+        for i, (name, obs) in enumerate(obstacles):
             dx = obs.position.x - boat.position.x
             dy = obs.position.y - boat.position.y
             dist = math.hypot(dx, dy)
@@ -98,10 +115,10 @@ class ObstacleTruth(Node):
                 continue
             x = cos_y * dx + sin_y * dy
             y = -sin_y * dx + cos_y * dy
-            color = next((c for k, c in COLORS.items() if obs.name.startswith(k)), (0.6, 0.6, 0.6))
+            color = next((c for k, c in COLORS.items() if name.startswith(k)), (0.6, 0.6, 0.6))
             markers.markers.append(self.make_marker(i, Marker.CYLINDER, x, y, 0.5, color, stamp))
             label = self.make_marker(i, Marker.TEXT_VIEW_FACING, x, y, 2.0, (1.0, 1.0, 1.0), stamp)
-            label.text = f"{obs.name}  {dist:.1f} m"
+            label.text = f"{name}  {dist:.1f} m"
             markers.markers.append(label)
         self.pub.publish(markers)
 

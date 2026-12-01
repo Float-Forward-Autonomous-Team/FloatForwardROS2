@@ -2,7 +2,7 @@
 // Energy boat: replays the Monaco 2026 GPS data (Database2026/race_data) as if live, until the read-only feed exists.
 // USV-01 (AI boat): live from the read-only foxglove_bridge (simulator now, the Jetson later),
 // or a short recording on a loop when it is not streaming.
-// Only position, speed, heading and camera data are shown; nothing here can command a boat.
+// Only position, speed, heading, camera, lidar and race data are shown; nothing here can command a boat.
 
 import { connectBridge } from "./bridge.js";
 import { connectReplay } from "./replay.js";
@@ -24,6 +24,7 @@ const SIGNAL_LOST_S = 15; // the 2026 link delivered data in bursts with gaps of
 const GAP_SKIP_S = 60; // replay jumps over longer outages instead of waiting them out
 const GAP_PAUSE_MS = 3000; // ...after showing "no signal" for this long
 const MOVING_MS = 1.0; // below this the boat counts as stopped for the average speed
+const SPRINT_S = 30; // the speed record's "best 30 s" window
 const STRIP_BINS = 600;
 const CHART_BINS = 240;
 const AI_LIVE_S = 3;
@@ -31,7 +32,11 @@ const AI_CHART_BIN_S = 5;
 const OBJECT_TIMEOUT_MS = 1000;
 const TRACK_STEP_M = 0.5;
 const CAMERA_FOV_DEG = 80;
+const CAMERA_YAWS_DEG = [0, 180]; // front and rear, from boat/config/wamv_two_cameras.yaml
 const CAMERA_RANGE_M = 30;
+const LIDAR_RINGS_M = [10, 20, 40]; // the top-down lidar view
+const LIDAR_VIEW_M = 45; // half the width of the top-down lidar view
+const RATE_WINDOW_MS = 5000; // messages counted for the rates on the Performance page
 const BOAT_LENGTH_M = 4.9; // WAM-V; drawn at least 26 px long
 const ENERGY_SCALE = 1.2; // px per metre: about 300 m across a phone
 const AI_SCALE = 4;
@@ -49,6 +54,11 @@ const AI_TOPICS = {
   obstacles: "/obstacles/markers",
   detections: "/detections", // published by the future detection node
   inference: "/detections/inference_ms",
+  race: "/race/state", // from slalom_race; absent when no race is running
+  progress: "/race/progress", // slalom_race's figures: time, gates, distance off the planned path (JSON)
+  course: "/race/course", // the planned path and buoys (GeoJSON)
+  cameraStats: "/public/camera_stats", // each camera's frame rate (JSON), from public_camera
+  lidar: "/public/lidar", // thinned top-down scan in the boat's frame, from public_lidar
 };
 const cameraTopic = (name) => `/public/cameras/${name}/compressed`; // JPEGs from the public_camera node
 
@@ -96,8 +106,26 @@ function bearingWords(x, y) {
   return a > 0 ? "to port" : "to starboard";
 }
 
+// What the race is doing, from slalom_race's state ("RACING: next buoy 2 back", "FINISHED", …).
+function raceWords(state) {
+  const [phase, next = ""] = state.split(": ");
+  if (phase === "WAITING") return "Waiting for the race to start.";
+  if (phase === "COUNTDOWN") return "Race about to start.";
+  if (phase === "FINISHED") return "Race finished.";
+  if (phase === "STOPPED") return "Race stopped: no position from the boat.";
+  if (next === "to start" || next === "next start") return "Heading for the start line.";
+  if (next === "next finish") return "Heading for the finish line.";
+  if (next.startsWith("next end")) return "Rounding the end buoy.";
+  const gate = next.match(/^next buoy (\d+)( back)?$/);
+  if (gate) return `Racing, ${gate[2] ? "way back" : "way out"}: next is buoy ${gate[1]}.`;
+  return "Racing.";
+}
+
 function objectName(label) {
-  const base = (label ?? "object").split(/\s+/)[0].replace(/_\d+$/, "");
+  const id = (label ?? "object").split(/\s+/)[0];
+  if (id === "end_buoy") return "End buoy";
+  if (/^buoy_\d+$/.test(id)) return `Buoy ${id.slice(5)}`; // slalom buoys keep their number
+  const base = id.replace(/_\d+$/, "");
   return { red: "Red buoy", green: "Green buoy", black: "Black buoy", white: "White buoy" }[base] ?? base.replace(/_/g, " ");
 }
 
@@ -109,7 +137,7 @@ function projection(lat0, lon0) {
 
 // ---------- page state ----------
 
-const app = { boat: "energy", view: "map", layers: { chart: true, recent: true, past: true, objects: true, fov: true } };
+const app = { boat: "energy", view: "map", layers: { chart: true, recent: true, past: true, objects: true, fov: true, lidar: true, path: true } };
 const map = { cx: 0, cy: 0, scale: ENERGY_SCALE, follow: true, lastDraw: 0 };
 let lastText = 0;
 let lastChart = 0;
@@ -131,7 +159,11 @@ function prepareRace(race) {
   let top = 0;
   let movSum = 0;
   let movCount = 0;
-  Object.assign(race, { xy: [], cumDist: [], cumHeard: [], topSoFar: [], avgSoFar: [] });
+  let moving = 0;
+  let best = 0;
+  let win = 0; // first fix inside the sprint window
+  let winSum = 0;
+  Object.assign(race, { xy: [], cumDist: [], cumHeard: [], topSoFar: [], avgSoFar: [], movingSoFar: [], bestSprintSoFar: [] });
   fixes.forEach((f, i) => {
     f[3] = speed = f[3] ?? speed; // carry the last known speed over fixes without one
     race.xy.push(toXY(f[1], f[2]));
@@ -139,7 +171,14 @@ function prepareRace(race) {
       const dt = f[0] - fixes[i - 1][0];
       if (dt <= GAP_SKIP_S) dist += Math.hypot(race.xy[i][0] - race.xy[i - 1][0], race.xy[i][1] - race.xy[i - 1][1]);
       if (dt <= SIGNAL_LOST_S) heard += dt;
+      if (dt <= SIGNAL_LOST_S && speed != null && speed > MOVING_MS) moving += dt;
     }
+    // best average speed over SPRINT_S seconds, from the fixes in the window (signal gaps break it)
+    winSum += speed ?? 0;
+    while (f[0] - fixes[win][0] > SPRINT_S) winSum -= fixes[win++][3] ?? 0;
+    if (f[0] - fixes[win][0] >= SPRINT_S * 0.8) best = Math.max(best, winSum / (i - win + 1));
+    race.movingSoFar.push(moving);
+    race.bestSprintSoFar.push(best);
     if (speed != null) {
       top = Math.max(top, speed);
       if (speed > MOVING_MS) {
@@ -157,7 +196,7 @@ function prepareRace(race) {
   // replays open a few seconds before the boat first moves, not on the slipway
   const firstMove = fixes.find((f) => f[3] != null && f[3] > MOVING_MS);
   race.openAt = firstMove ? Math.max(0, firstMove[0] - 5) : 0;
-  race.totals = { distance: dist, top, avg: movCount ? movSum / movCount : null, heard: end ? heard / end : 1 };
+  race.totals = { distance: dist, top, avg: movCount ? movSum / movCount : null, heard: end ? heard / end : 1, moving, best };
 
   // the signal strip: a bin is "heard" if a fix landed in it or it sits inside a gap shorter than SIGNAL_LOST_S
   race.heardBins = new Uint8Array(STRIP_BINS);
@@ -189,7 +228,7 @@ function selectRace(id) {
   energy.playing = true;
   $("e-race").value = race.id;
   $("strip").setAttribute("aria-valuemax", String(Math.round(race.end)));
-  map.scale = ENERGY_SCALE;
+  if (app.boat === "energy") map.scale = ENERGY_SCALE; // the page may have opened on USV-01
   setFollow(true);
   chartKey = "";
   renderRaceFacts();
@@ -241,12 +280,43 @@ function energyState() {
     recent: { pts: race.xy, start, end: i },
     objects: [],
     fov: false,
+    lidar: null,
+    path: [],
     geo: race.geo,
     distance: race.cumDist[i],
     silent: energy.simT - fixes[i][0],
     i,
     start,
   };
+}
+
+// What the Performance page measures depends on the race: a speed record is about the fastest
+// stretch, the endurance race about distance and keeping going, the slalom about the run's time.
+// Each figure is "so far", at the replay head i.
+const METRIC = {
+  top: ["Top speed", (r, i) => knots(r.topSoFar[i])],
+  sprint: [`Best ${SPRINT_S} s average`, (r, i) => (r.bestSprintSoFar[i] ? knots(r.bestSprintSoFar[i]) : DASH)],
+  avg: ["Average while moving", (r, i) => (r.avgSoFar[i] != null ? knots(r.avgSoFar[i]) : DASH)],
+  distance: ["Distance sailed", (r, i) => distanceText(r.cumDist[i])],
+  moving: ["Time moving", (r, i) => duration(r.movingSoFar[i])],
+  water: ["Time on the water", () => duration(energy.simT)],
+  heard: ["Signal heard, last 10 min", (r, i, heard10) => pct(Math.min(1, heard10))],
+};
+const RACE_METRICS = {
+  speedrecord: ["top", "sprint", "avg", "heard"],
+  endurance_race: ["distance", "avg", "water", "heard"],
+  slalom_race: ["moving", "top", "avg", "heard"],
+  lapstest: ["distance", "top", "avg", "water"],
+};
+const DEFAULT_METRICS = ["top", "avg", "heard", "water"];
+
+function perfSentence(race, i) {
+  const t = race.totals;
+  const lead = `${race.name}, ${longDate(race.start)}.`;
+  if (race.id === "speedrecord") return `${lead} Fastest ${SPRINT_S} s so far ${kn(race.bestSprintSoFar[i])} kn; ${kn(t.best)} kn over the whole run.`;
+  if (race.id === "endurance_race") return `${lead} ${plain(distanceText(race.cumDist[i]))} sailed so far, of ${plain(distanceText(t.distance))} in the whole race.`;
+  if (race.id === "slalom_race") return `${lead} Moving for ${duration(race.movingSoFar[i])} so far, ${duration(t.moving)} in the whole run.`;
+  return `${lead} Top speed so far ${kn(race.topSoFar[i])} kn, of ${kn(t.top)} kn on the whole run.`;
 }
 
 function renderRaceFacts() {
@@ -320,14 +390,15 @@ function renderEnergyText(s) {
   if (s.silent > SIGNAL_LOST_S) setStatus("warn", "No signal", `Replay · ${now} Monaco time`);
   else setStatus("neutral", "Replay", `${now} Monaco time`);
 
-  // performance
+  // performance: the four figures this race is judged on
   const span = Math.min(WINDOW_S, energy.simT) || 1;
   const heard10 = (race.cumHeard[s.i] - race.cumHeard[s.start]) / span;
-  $("perf-sentence").textContent = `${race.name}, ${longDate(race.start)}. Top speed so far ${kn(race.topSoFar[s.i])} kn, of ${kn(race.totals.top)} kn on the whole run.`;
-  $("p1").innerHTML = knots(race.topSoFar[s.i]);
-  $("p2").innerHTML = race.avgSoFar[s.i] != null ? knots(race.avgSoFar[s.i]) : DASH;
-  $("p3").innerHTML = pct(Math.min(1, heard10));
-  $("p4").textContent = duration(energy.simT);
+  $("perf-sentence").textContent = perfSentence(race, s.i);
+  (RACE_METRICS[race.id] ?? DEFAULT_METRICS).forEach((key, k) => {
+    const [label, value] = METRIC[key];
+    $(`p${k + 1}-label`).textContent = label;
+    $(`p${k + 1}`).innerHTML = value(race, s.i, heard10);
+  });
 }
 
 // Speed over the whole run, binned; bins after the replay head stay empty so the line grows.
@@ -460,7 +531,15 @@ const ai = {
   passed: new Map(), // object name -> { color, closest }
   detections: null,
   inferenceMs: null,
-  camera: "front_left",
+  camera: "front", // "front" | "rear" | "lidar"
+  race: null, // the latest /race/state
+  progress: null, // the latest /race/progress
+  course: [], // planned path and start line: [[x, y], ...] per line, in map metres
+  cameraRates: null, // { front: Hz, rear: Hz }
+  lidar: null, // { xy: [x0, y0, ...] in the boat's frame (x forward, y to port), nearest, dirty }
+  lidarTimes: [],
+  detectionTimes: [],
+  detectionsMax: 0,
   image: null,
 };
 
@@ -525,8 +604,45 @@ function onObstacles(msg) {
   }
 }
 
-const onDetections = (msg) => (ai.detections = msg);
+function onDetections(msg) {
+  ai.detections = msg;
+  ai.detectionTimes.push(Date.now());
+  ai.detectionsMax = Math.max(ai.detectionsMax, msg.points.length);
+}
+const onRace = (msg) => (ai.race = msg.data);
 const onInference = (m) => (ai.inferenceMs = m.data);
+const onProgress = (msg) => (ai.progress = JSON.parse(msg.data));
+const onCameraStats = (msg) => (ai.cameraRates = JSON.parse(msg.data));
+
+// The planned path and start line from slalom_race's GeoJSON; the buoys come from /obstacles/markers.
+function onCourse(msg) {
+  const lines = JSON.parse(msg.geojson).features.filter((f) => f.geometry.type === "LineString");
+  if (!lines.length) return;
+  const [lon, lat] = lines[0].geometry.coordinates[0];
+  ensureProjection(lat, lon);
+  ai.course = lines.map((f) => f.geometry.coordinates.map(([lo, la]) => ai.toXY(la, lo)));
+}
+
+// sensor_msgs/PointCloud2 from the bridge, or { xy: [...] } from the recording.
+function onLidar(msg) {
+  let xy = msg.xy;
+  if (!xy) {
+    const field = (name) => msg.fields.find((f) => f.name === name)?.offset;
+    const [ox, oy] = [field("x"), field("y")];
+    if (ox === undefined || oy === undefined) return;
+    const view = new DataView(msg.data.buffer, msg.data.byteOffset, msg.data.byteLength);
+    const n = msg.width * msg.height;
+    xy = new Float32Array(2 * n);
+    for (let i = 0; i < n; i++) {
+      xy[2 * i] = view.getFloat32(i * msg.point_step + ox, !msg.is_bigendian);
+      xy[2 * i + 1] = view.getFloat32(i * msg.point_step + oy, !msg.is_bigendian);
+    }
+  }
+  let nearest = Infinity;
+  for (let i = 0; i < xy.length; i += 2) nearest = Math.min(nearest, Math.hypot(xy[i], xy[i + 1]));
+  ai.lidar = { xy, nearest: Number.isFinite(nearest) ? nearest : null, dirty: true };
+  ai.lidarTimes.push(Date.now());
+}
 
 // sensor_msgs/CompressedImage (JPEG), from the bridge or the recording
 let decoding = false;
@@ -545,7 +661,52 @@ function onImage(img) {
     .finally(() => (decoding = false));
 }
 
+// Top-down lidar view on the camera canvas: the boat in the middle, bow up, rings in metres.
+function drawLidarView() {
+  if (!ai.lidar?.dirty) return;
+  ai.lidar.dirty = false;
+  const cam = $("cam");
+  const overlay = $("cam-overlay");
+  const W = 960;
+  const H = 720;
+  if (cam.width !== W || cam.height !== H) {
+    cam.width = overlay.width = W;
+    cam.height = overlay.height = H;
+  }
+  overlay.getContext("2d").clearRect(0, 0, W, H);
+  const ctx = cam.getContext("2d");
+  const S = H / 2 / LIDAR_VIEW_M; // px per metre
+  ctx.fillStyle = "#05090d";
+  ctx.fillRect(0, 0, W, H);
+  ctx.translate(W / 2, H / 2);
+  ctx.strokeStyle = "rgba(154,167,181,0.35)";
+  ctx.fillStyle = "#9aa7b5";
+  ctx.lineWidth = 1;
+  ctx.font = `500 16px ${css("--font")}`;
+  for (const r of LIDAR_RINGS_M) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r * S, 0, 2 * Math.PI);
+    ctx.stroke();
+    ctx.fillText(`${r} m`, 4, -r * S - 4);
+  }
+  // returns: boat x forward is up, y to port is left
+  ctx.fillStyle = "#3fd1bd";
+  const { xy } = ai.lidar;
+  for (let i = 0; i < xy.length; i += 2) ctx.fillRect(-xy[i + 1] * S - 2, -xy[i] * S - 2, 4, 4);
+  // the boat, to scale
+  const L = BOAT_LENGTH_M * S;
+  ctx.fillStyle = css("--brand");
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(side * L * 0.22, 0, L * 0.09, L * 0.5, 0, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  $("cam-empty").hidden = true;
+}
+
 function drawCamera() {
+  if (ai.camera === "lidar") return drawLidarView();
   if (!ai.image?.dirty) return;
   ai.image.dirty = false;
   const cam = $("cam");
@@ -561,7 +722,7 @@ function drawCamera() {
   const ctx = overlay.getContext("2d");
   ctx.clearRect(0, 0, overlay.width, overlay.height);
   const det = ai.detections;
-  if (!det) return;
+  if (!det || ai.camera !== "front") return; // the detector looks through the front camera
   ctx.lineWidth = 3;
   for (const shape of det.points) {
     const c = shape.outline_color;
@@ -609,6 +770,8 @@ function aiState() {
     recent: { pts: ai.recent, start: 0, end: ai.recent.length - 1 },
     objects,
     fov: true,
+    lidar: ai.lidar,
+    path: ai.course,
     distance: ai.past.length ? ai.pastDistance : 0,
     silent: ai.lastFixReal ? (Date.now() - ai.lastFixReal) / 1000 : Infinity,
   };
@@ -623,7 +786,7 @@ function renderAiText(s) {
   const nearest = s.objects[0];
   const replaying = ai.status === "replay";
   const connected = ai.status === "connected" || replaying;
-  $("map-title").textContent = replaying ? "Regatta course, simulator recording" : "Regatta course, simulator";
+  $("map-title").textContent = `${ai.race ? "Slalom test race" : "Regatta course"}, simulator${replaying ? " recording" : ""}`;
   let sentence;
   if (!connected) sentence = ai.status === "connecting" ? "Connecting to USV-01…" : "USV-01 is not streaming right now. This page reconnects by itself.";
   else if (!s.pos) sentence = "Connected. Waiting for the boat's position…";
@@ -631,7 +794,7 @@ function renderAiText(s) {
   else {
     const move = s.speed != null && s.heading != null ? `Heading ${compassName(s.heading)} at ${kn(s.speed)} kn.` : "On the water.";
     const near = nearest ? `Nearest object: ${nearest.name.toLowerCase()}, ${nearest.dist.toFixed(1)} m ${nearest.where}.` : "No objects within 100 m.";
-    sentence = `${move} ${near}`;
+    sentence = `${ai.race ? `${raceWords(ai.race)} ` : ""}${move} ${near}`;
   }
   $("map-sentence").textContent = sentence;
 
@@ -650,17 +813,71 @@ function renderAiText(s) {
   $("around").innerHTML = objectRows(s.objects.slice(0, 5), waiting);
   $("around-cam").innerHTML = objectRows(s.objects.slice(0, 5), waiting);
   const n = ai.detections?.points.length;
-  $("c-det").innerHTML = n == null ? quiet("not running yet") : `${n}<small>in view</small>`;
+  const lidarMode = ai.camera === "lidar";
+  $("c-1-label").textContent = lidarMode ? "Lidar points" : "AI detections";
+  if (lidarMode) $("c-det").innerHTML = ai.lidar ? `${ai.lidar.xy.length / 2}<small>this scan</small>` : DASH;
+  else $("c-det").innerHTML = n == null ? quiet("not running yet") : `${n}<small>in view</small>`;
   $("c-near").innerHTML = nearest ? `${nearest.dist.toFixed(1)}<small>m ${nearest.where}</small>` : DASH;
+  $("cam-sentence").textContent = lidarMode
+    ? "The lidar seen from above, bow up: each dot is a return from a buoy, a boat or the quay."
+    : "What USV-01 sees, with the AI's detections drawn on top.";
 
-  // performance
+  renderAiPerformance(s, n, connected);
+}
+
+const rate = (times) => {
   const now = Date.now();
-  ai.gpsTimes = ai.gpsTimes.filter((t) => now - t < 5000);
-  $("perf-sentence").textContent = ai.top ? `USV-01 in the simulator. Top speed ${kn(ai.top)} kn since this page opened.` : "USV-01 in the simulator. Figures start once the boat moves.";
-  $("p1").innerHTML = ai.top ? knots(ai.top) : DASH;
-  $("p2").innerHTML = ai.inferenceMs != null ? `${ai.inferenceMs.toFixed(1)}<small>ms</small>` : quiet("not running yet");
-  $("p3").innerHTML = n != null ? String(n) : DASH;
-  $("p4").innerHTML = `${(ai.gpsTimes.length / 5).toFixed(1)}<small>Hz</small>`;
+  while (times.length && now - times[0] > RATE_WINDOW_MS) times.shift();
+  return times.length / (RATE_WINDOW_MS / 1000);
+};
+const hz = (x) => `${x.toFixed(1)}<small>Hz</small>`;
+const metres = (m, digits = 1) => (m == null ? DASH : `${m.toFixed(digits)}<small>m</small>`);
+
+// USV-01 is judged on the race, how closely it follows its planned path, and what its sensors
+// and AI deliver: the cameras, the detector and the lidar.
+function renderAiPerformance(s, n, connected) {
+  const p = ai.progress;
+  const racing = p && p.state !== "WAITING";
+  const sentence = !connected
+    ? "Waiting for USV-01…"
+    : !p
+      ? "USV-01 in the simulator, no race running. Sensor and AI figures below."
+      : p.state === "FINISHED"
+        ? `Race finished in ${p.elapsed_s.toFixed(1)} s: ${p.passed} of ${p.gates} gates, ${p.touched} buoys touched.`
+        : `${raceWords(ai.race ?? p.state)} ${p.passed} of ${p.gates} gates so far.`;
+  $("perf-sentence").textContent = sentence;
+
+  $("p1-label").textContent = "Race time";
+  $("p1").innerHTML = racing ? `${p.elapsed_s.toFixed(1)}<small>s</small>` : DASH;
+  $("p2-label").textContent = "Gates passed";
+  $("p2").innerHTML = p ? `${p.passed}<small>of ${p.gates}${p.missed ? `, ${p.missed} missed` : ""}</small>` : DASH;
+  $("p3-label").textContent = "Average off the path";
+  $("p3").innerHTML = metres(p?.off_line_mean_m);
+  $("p4-label").textContent = "Top speed";
+  $("p4").innerHTML = ai.top ? knots(ai.top) : DASH;
+
+  $("a-race").textContent = p ? raceWords(ai.race ?? p.state) : "No race running";
+  $("a-touched").innerHTML = p ? String(p.touched) : DASH;
+  $("a-off").innerHTML = metres(p?.off_line_m);
+  $("a-off-max").innerHTML = metres(p?.off_line_max_m);
+  $("a-dist").innerHTML = s.pos ? distanceText(s.distance) : DASH;
+
+  const detHz = rate(ai.detectionTimes);
+  $("a-det").innerHTML = n != null ? String(n) : quiet("not running");
+  $("a-det-max").innerHTML = n != null ? String(ai.detectionsMax) : DASH;
+  $("a-inf").innerHTML = ai.inferenceMs != null ? `${ai.inferenceMs.toFixed(1)}<small>ms</small>` : quiet("not running");
+  $("a-det-hz").innerHTML = detHz ? hz(detHz) : DASH;
+
+  const camRate = (name) => (ai.cameraRates?.[name] != null ? hz(ai.cameraRates[name]) : ai.cameraRates ? quiet("no frames") : DASH);
+  $("a-cam-front").innerHTML = camRate("front");
+  $("a-cam-rear").innerHTML = camRate("rear");
+  $("a-gps-hz").innerHTML = s.pos ? hz(rate(ai.gpsTimes)) : DASH;
+
+  const lidarHz = rate(ai.lidarTimes);
+  $("a-lidar-n").innerHTML = ai.lidar && lidarHz ? String(ai.lidar.xy.length / 2) : DASH;
+  $("a-lidar-near").innerHTML = lidarHz ? metres(ai.lidar?.nearest) : DASH;
+  $("a-lidar-hz").innerHTML = lidarHz ? hz(lidarHz) : DASH;
+
   const passed = [...ai.passed.entries()].sort((a, b) => a[1].closest - b[1].closest).slice(0, 6);
   $("passed").innerHTML = passed.length
     ? passed.map(([name, p]) => `<li class="row"><span class="swatch" style="background:${p.color}"></span><span>${name}</span><span class="val num">${p.closest.toFixed(1)} m</span></li>`).join("")
@@ -695,9 +912,17 @@ function aiHandlers() {
     [AI_TOPICS.obstacles]: onObstacles,
     [AI_TOPICS.detections]: onDetections,
     [AI_TOPICS.inference]: onInference,
+    [AI_TOPICS.race]: onRace,
+    [AI_TOPICS.progress]: onProgress,
+    [AI_TOPICS.course]: onCourse,
+    [AI_TOPICS.cameraStats]: onCameraStats,
   };
-  // stream the camera only while someone is looking at it
-  if (app.boat === "ai" && app.view === "cameras") handlers[cameraTopic(ai.camera)] = onImage;
+  // stream the camera and the lidar only while someone is looking at them
+  const sensors = app.boat === "ai" && app.view === "cameras";
+  if (sensors && ai.camera !== "lidar") handlers[cameraTopic(ai.camera)] = onImage;
+  const lidarShown = (app.view === "map" && app.layers.lidar) || app.view === "performance" || (sensors && ai.camera === "lidar");
+  if (app.boat === "ai" && lidarShown) handlers[AI_TOPICS.lidar] = onLidar;
+  else ai.lidar = null;
   return handlers;
 }
 
@@ -705,6 +930,8 @@ for (const button of document.querySelectorAll("[data-camera]")) {
   button.addEventListener("click", () => {
     ai.camera = button.dataset.camera;
     ai.image = null;
+    if (ai.lidar) ai.lidar.dirty = true;
+    $("cam-empty").textContent = ai.camera === "lidar" ? "Waiting for the lidar…" : "Waiting for the camera…";
     $("cam-empty").hidden = false;
     for (const id of ["cam", "cam-overlay"]) $(id).getContext("2d").clearRect(0, 0, $(id).width, $(id).height);
     pressOnly("[data-camera]", button);
@@ -751,24 +978,21 @@ function setBoat(boat) {
   const isAi = boat === "ai";
   pressOnly("[data-boat]", $(`boat-${boat}`));
   $("boat-name").textContent = isAi ? "USV-01" : "Energy boat";
-  $("chip-objects").hidden = $("chip-fov").hidden = !isAi;
+  $("chip-objects").hidden = $("chip-fov").hidden = $("chip-lidar").hidden = $("chip-path").hidden = !isAi;
+  // the Energy boat carries no camera or lidar: no Sensors page for it
+  $("nav-cameras").hidden = $("tab-cameras").hidden = !isAi;
+  if (!isAi && app.view === "cameras") setView("map");
   $("chip-chart").hidden = isAi; // the simulator's world is not on the real map
   $("energy-actions").hidden = isAi;
   $("ai-actions").hidden = !isAi;
   $("run-panel").hidden = isAi;
   $("around-panel").hidden = !isAi;
   $("signal-panel").hidden = isAi;
-  $("cam-ai").hidden = !isAi;
-  $("cam-actions").hidden = !isAi;
-  $("cam-energy").hidden = isAi;
-  $("cam-sentence").textContent = isAi ? "What USV-01 sees, with the AI's detections drawn on top." : "Live camera images come from USV-01, our autonomous boat.";
   $("objects-panel").hidden = !isAi;
+  $("ai-perf").hidden = !isAi;
   $("races-panel").hidden = isAi;
   document.querySelector(".perf-row").classList.toggle("solo", !isAi);
   $("r-4-label").textContent = isAi ? "Nearest object" : "Run progress";
-  $("p2-label").textContent = isAi ? "AI inference time" : "Average while moving";
-  $("p3-label").textContent = isAi ? "Detections in view" : "Signal heard, last 10 min";
-  $("p4-label").textContent = isAi ? "GPS rate" : "Time on the water";
   map.scale = isAi ? AI_SCALE : ENERGY_SCALE;
   setFollow(true);
   if (isAi && !ai.bridge) connectAi();
@@ -791,13 +1015,13 @@ function setView(view) {
 
 for (const b of document.querySelectorAll("[data-boat]")) b.addEventListener("click", () => setBoat(b.dataset.boat));
 for (const b of document.querySelectorAll("[data-view]")) b.addEventListener("click", () => setView(b.dataset.view));
-$("go-ai").addEventListener("click", () => setBoat("ai"));
 $("go-cameras").addEventListener("click", () => setView("cameras"));
 for (const chip of document.querySelectorAll("[data-layer]")) {
   chip.addEventListener("click", () => {
     const layer = chip.dataset.layer;
     app.layers[layer] = !app.layers[layer];
     chip.setAttribute("aria-pressed", String(app.layers[layer]));
+    if (layer === "lidar") ai.bridge?.setHandlers(aiHandlers());
   });
 }
 
@@ -917,6 +1141,7 @@ function drawMap(s) {
   const color = {
     bg: css("--map-bg"), grid: css("--map-grid"), past: css("--track-past"), accent: css("--accent"), track: css("--accent-track"),
     brand: css("--brand"), surface: css("--surface"), ink: css("--text"), font: css("--font"),
+    fov: css("--fov"), lidar: css("--lidar"),
   };
 
   ctx.fillStyle = color.bg;
@@ -957,6 +1182,12 @@ function drawMap(s) {
       }
       ctx.stroke();
     };
+    if (app.layers.path && s.path.length) {
+      ctx.save();
+      ctx.setLineDash([8, 6]);
+      for (const pts of s.path) line({ pts, start: 0, end: pts.length - 1 }, 2, color.fov);
+      ctx.restore();
+    }
     if (app.layers.past) line(s.past, 7, color.past);
     if (app.layers.recent) line(s.recent, 3, color.accent);
 
@@ -970,14 +1201,31 @@ function drawMap(s) {
       ctx.save();
       ctx.translate(bx, by);
       ctx.rotate(rot);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.arc(0, 0, r, -Math.PI / 2 - half, -Math.PI / 2 + half);
-      ctx.closePath();
       ctx.globalAlpha = 0.7;
       ctx.fillStyle = color.track;
-      ctx.fill();
+      for (const yaw of CAMERA_YAWS_DEG) {
+        const mid = (yaw * Math.PI) / 180 - Math.PI / 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, r, mid - half, mid + half);
+        ctx.closePath();
+        ctx.fill();
+      }
       ctx.restore();
+    }
+
+    if (s.lidar && app.layers.lidar && s.heading != null) {
+      // boat frame (x forward, y to port) to map metres, as for the objects
+      const h = (s.heading * Math.PI) / 180;
+      const [fx, fy, qx, qy] = [Math.sin(h), Math.cos(h), -Math.cos(h), Math.sin(h)];
+      const { xy } = s.lidar;
+      const dot = Math.max(2, Math.min(4, 0.3 * S));
+      ctx.fillStyle = color.lidar;
+      for (let i = 0; i < xy.length; i += 2) {
+        const wx = s.pos.x + xy[i] * fx + xy[i + 1] * qx;
+        const wy = s.pos.y + xy[i] * fy + xy[i + 1] * qy;
+        ctx.fillRect(px(wx) - dot / 2, py(wy) - dot / 2, dot, dot);
+      }
     }
 
     if (s.fov && app.layers.objects) {
@@ -989,8 +1237,8 @@ function drawMap(s) {
         ctx.arc(ox, oy, 6, 0, 2 * Math.PI);
         ctx.fillStyle = o.color;
         ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = color.surface;
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = color.ink; // outlined, or the white buoys would not show on a light map
         ctx.stroke();
         ctx.fillStyle = color.ink;
         ctx.fillText(`${o.name} ${o.dist.toFixed(0)} m`, ox + 10, oy + 4);

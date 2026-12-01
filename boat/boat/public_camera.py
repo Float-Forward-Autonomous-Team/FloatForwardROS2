@@ -4,9 +4,13 @@ A raw frame is about 2.7 MB, far too much to send over the internet to every vie
 This node scales each camera down, encodes it as JPEG at a few frames per second and
 publishes it as sensor_msgs/CompressedImage on /public/cameras/<name>/compressed.
 A camera is only encoded while someone is subscribed to its compressed topic.
+Once a second it also publishes each camera's own frame rate on /public/camera_stats
+(std_msgs/String, JSON), measured on the frames' stamps, so on simulation time.
 """
 
+import json
 import signal
+from collections import deque
 from io import BytesIO
 
 import rclpy
@@ -14,10 +18,13 @@ from PIL import Image as PilImage
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import CompressedImage, Image
+from std_msgs.msg import String
 
-CAMERAS = ["front_left", "front_right", "far_left"]
+CAMERAS = ["front", "rear"]  # boat/config/wamv_two_cameras.yaml
 RAW_TOPIC = "/wamv/sensors/cameras/{}_camera_sensor/optical/image_raw"
 PUBLIC_TOPIC = "/public/cameras/{}/compressed"
+STATS_TOPIC = "/public/camera_stats"
+RATE_WINDOW_S = 2.0
 # ROS encoding -> (Pillow image mode, Pillow raw mode, bytes per pixel)
 ENCODINGS = {
     "rgb8": ("RGB", "RGB", 3),
@@ -59,6 +66,10 @@ class PublicCamera(Node):
 
         self.last_ns = {}
         self.pubs = {}
+        self.stamps = {name: deque() for name in CAMERAS}  # recent frame stamps, seconds
+        self.heard_ns = {}  # wall time of each camera's last frame
+        self.stats_pub = self.create_publisher(String, STATS_TOPIC, 1)
+        self.create_timer(1.0, self.publish_stats)
         for name in CAMERAS:
             self.pubs[name] = self.create_publisher(CompressedImage, PUBLIC_TOPIC.format(name), 1)
             self.create_subscription(
@@ -70,10 +81,15 @@ class PublicCamera(Node):
 
     def on_image(self, name, msg):
         """Encode and publish the frame if someone is watching and the rate allows it."""
+        stamps = self.stamps[name]
+        stamps.append(msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9)
+        while stamps[-1] - stamps[0] > RATE_WINDOW_S:
+            stamps.popleft()
+        now = self.get_clock().now().nanoseconds
+        self.heard_ns[name] = now
         pub = self.pubs[name]
         if pub.get_subscription_count() == 0:
             return
-        now = self.get_clock().now().nanoseconds
         if now - self.last_ns.get(name, 0) < self.period_ns:
             return
         jpeg = to_jpeg(msg, self.width, self.quality)
@@ -84,6 +100,16 @@ class PublicCamera(Node):
         out = CompressedImage(header=msg.header, format="jpeg")
         out.data = jpeg
         pub.publish(out)
+
+    def publish_stats(self):
+        """Publish each camera's frame rate in Hz; null for a camera that sends nothing."""
+        rates = {}
+        now = self.get_clock().now().nanoseconds
+        for name, stamps in self.stamps.items():
+            quiet = now - self.heard_ns.get(name, 0) > RATE_WINDOW_S * 1e9
+            span = stamps[-1] - stamps[0] if len(stamps) > 1 and not quiet else 0.0
+            rates[name] = round((len(stamps) - 1) / span, 1) if span > 0 else None
+        self.stats_pub.publish(String(data=json.dumps(rates)))
 
 
 def main(args=None):

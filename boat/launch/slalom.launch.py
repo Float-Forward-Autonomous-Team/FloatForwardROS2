@@ -1,5 +1,8 @@
 """Launch the test slalom next to `make vrx-race`, with Foxglove, GPS track and perception.
 
+With public:=true (the default) it also starts the read-only side for the public live page
+(public.launch.py) and the true buoy positions the page shows.
+
 Everything runs on simulation time: the simulator is slower than real time on a laptop,
 and the race time must not depend on that.
 
@@ -12,7 +15,12 @@ from importlib.util import find_spec
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, LogInfo, OpaqueFunction
+from launch.actions import (
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+    LogInfo,
+    OpaqueFunction,
+)
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -141,12 +149,19 @@ def perception(context):
 
 def generate_launch_description():
     """Build the launch description for the test slalom."""
-    default = os.path.join(get_package_share_directory("boat"), "config", "race_slalom.yaml")
+    share = get_package_share_directory("boat")
+    default = os.path.join(share, "config", "race_slalom.yaml")
+    public = IfCondition(LaunchConfiguration("public"))
     return LaunchDescription(
         [
             DeclareLaunchArgument("course", default_value=default, description="race config file"),
             DeclareLaunchArgument(
                 "foxglove", default_value="true", description="also start foxglove_bridge"
+            ),
+            DeclareLaunchArgument(
+                "public",
+                default_value="true",
+                description="also start the read-only bridge for the public live page",
             ),
             DeclareLaunchArgument(
                 "perception", default_value="true", description="also start the perception nodes"
@@ -186,6 +201,23 @@ def generate_launch_description():
                 name="gps_track",
                 parameters=[SIM_TIME],
                 output="screen",
+            ),
+            # simulation only: the buoys the page shows until a detection node publishes them.
+            # Respawned, because it stops when the world has not loaded yet.
+            Node(
+                package="boat",
+                executable="obstacle_truth",
+                name="obstacle_truth",
+                condition=public,
+                parameters=[SIM_TIME, {"obstacles": [""]}],  # race buoys only
+                respawn=True,
+                respawn_delay=3.0,
+                output="screen",
+            ),
+            IncludeLaunchDescription(
+                os.path.join(share, "launch", "public.launch.py"),
+                condition=public,
+                launch_arguments={"use_sim_time": "true"}.items(),
             ),
             OpaqueFunction(function=perception),
         ]
