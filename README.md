@@ -169,19 +169,55 @@ make track      # only the GPS track, as GeoJSON on /gps_track for a Map panel
 make race THRUST=800 STEER=0.2   # all of it, with a different circle
 ```
 
-**Test race (slalom).** A simple slalom to try the race view: the boat weaves through four buoys
-22 m apart, rounds a green end buoy and weaves back. It follows the known buoy positions on GPS
-and IMU. The perception nodes run next to it and show what they see; they do not steer.
+**Race day: all four AI Class races.** One command runs the slalom, the figure of 8, docking and
+the sprint one after another. The 2027 courses are not published yet, so they follow the 2025
+and 2026 MEBC race descriptions:
+
+| Race | What the boat does | Scored on |
+|---|---|---|
+| Slalom | Weaves through four buoys 22 m apart, rounds a green end buoy, weaves back | Time, gates on the right side, buoys touched |
+| Figure of 8 | Loops round two marks 40 m apart, one anticlockwise and one clockwise | Time, marks on the right side, distance off the planned line |
+| Docking | Leaves its berth through two entry buoys, rounds a mark, comes back and stops in the berth | Time to stop, gates, distance and angle off the berth centre, walls touched |
+| Sprint | Dashes to a green buoy 150 m away; the bearing is drawn at random and told only at the start | Time |
+
+The boat follows the known buoy positions on GPS and IMU. It starts with a 30 m run away from
+the shore. After each race it brakes and turns back toward open water if needed. The next
+course is then placed ahead of it. The perception nodes run alongside and show what they see,
+but they do not steer.
 
 ```bash
-make colcon           # first time only
+make colcon           # first time, and after pulling this change (new node)
 make perception-deps  # YOLO and water segmentation; again after every `make down`
 make vrx-race   # terminal 1: simulator with a front and a rear camera, and lighter sensors
-make slalom     # terminal 2, once the boat has spawned
+make races      # terminal 2, once the boat has spawned
 ```
 
-Import `foxglove/slalom_layout.json` in Foxglove. It has three tabs: `Race`, `Detection` and
-`Rear detection` (needs `REAR_DETECTION=true`).
+Import `foxglove/race_day_layout.json` in Foxglove. It has one page per race:
+
+| Tab | What it shows |
+|---|---|
+| `Race day` | Table of every race (state, time, gates, touches), the race being run, all courses in 3D and on the map, both cameras |
+| `Slalom`, `Figure of 8`, `Docking`, `Sprint` | That race's scoreboard, its course in 3D with the boat and lidar, its course on the map, both cameras, a speed plot |
+| `Detection`, `Rear detection` | The perception views, as in the slalom layout |
+
+A race's tab shows `UP NEXT` until its turn. After the race it keeps the final score and the
+track the boat drove.
+
+| Command | Runs |
+|---|---|
+| `make races` | All four, in the order above |
+| `make races RACES=docking` | One race; any comma-separated list works, e.g. `RACES=figure8,sprint` |
+| `make slalom` | Only the slalom (same as `make races RACES=slalom`) |
+| `make races PERCEPTION=false` | Without the perception nodes (faster) |
+
+Course sizes, speeds and steering gains are in `boat/config/race_day.yaml`. Values marked
+`[TODO]` there are guesses until the organisers publish the 2027 courses. Each race stops after
+`time_limit` (300 s) if it cannot finish. To race again, stop both terminals with Ctrl+C and
+start again, so the boat is back on its start platform. The race topics are `/race/<race>/...`
+for each race and `/race/...` for the race being run; see
+[ROS_CHEATSHEET.md](documentation/ROS_CHEATSHEET.md).
+
+The slalom-only layout `foxglove/slalom_layout.json` still works with `make slalom`.
 
 | Node | Shows | Needs |
 |---|---|---|
@@ -192,16 +228,12 @@ Import `foxglove/slalom_layout.json` in Foxglove. It has three tabs: `Race`, `De
 | `water_scan` | distances on `/perception/water_scan` | the segmentation node |
 
 The nodes come from branch `perception/first-nodes`. Model files are not in git. A camera node that
-cannot start is left out with a message. `make slalom PERCEPTION=false` runs without any of them;
+cannot start is left out with a message. `PERCEPTION=false` runs without any of them;
 `REAR_DETECTION=true` adds YOLO on the rear camera. Stock YOLO does not know our buoys.
 
-Change the course in
-`boat/config/race_slalom.yaml`. The start delay, gate scoring and race time use simulation time.
-To race again, stop both with Ctrl+C and start again, so the boat is back on its start platform.
-
-`make slalom` also starts the read-only bridge for the public live page (port 8766), with the front
-and the rear camera, a thinned top-down lidar scan (`public_lidar`, 2 scans a second) and the race
-figures on `/race/progress`; `make live` then shows the race on http://localhost:8090. The page's
+`make races` and `make slalom` also start the read-only bridge for the public live page (port 8766), with the front
+and the rear camera, a thinned top-down lidar scan (`public_lidar`, 2 scans a second) and the figures of
+the race being run on `/race/progress`; `make live` then shows the race on http://localhost:8090. The page's
 Sensors view (USV-01 only; the Energy boat has no camera) shows each camera and the lidar, and the
 Performance view shows the race, the distance off the planned path, the detector, the cameras and
 the lidar. While nothing is streaming, the page loops a recorded slalom. To record a new one:
@@ -223,42 +255,16 @@ make replay-data   # afterwards: writes the race into live/data/usv01, at the bo
   first-time steps above.
 - **`foxglove_msgs` or `obstacle_truth` errors after switching branches:** run `make colcon`.
 
-### Next steps: race route and race panel
+### Next steps
 
-The goal is a race route made of waypoints that the boat follows by itself, shown in Foxglove
-together with a custom race panel. A waypoint is a GPS position the boat must reach. The route
-is a list of waypoints in order, and the boat moves on to the next one once it is close enough.
-
-**Race route (waypoints)**
-
-- [ ] Define the route in a config file, for example `boat/config/race_route.yaml`: a list of
-      waypoints (latitude, longitude) and an arrival radius in metres
-- [ ] `waypoint_follower` node: reads GPS and IMU, steers toward the current waypoint by rotating
-      the engine (`/wamv/thrusters/main/pos`), sets thrust (`/wamv/thrusters/main/thrust`), and
-      switches to the next waypoint inside the arrival radius
-- [ ] Publish the route for Foxglove: as GeoJSON for the Map panel, and as markers for the 3D panel,
-      with the current waypoint highlighted
-- [ ] Add the follower to `race.launch.py` in place of `circle_driver`, with a `make` target to run it
-- [ ] Test it in the `wayfinding_task` world, which scores how accurately the boat reaches waypoints
-
-**Race panel**
-
-- [ ] `race_status` node publishing the values the panel shows:
-  - [ ] speed (m/s and knots), from GPS velocity
-  - [ ] heading (degrees), from the IMU
-  - [ ] distance to the next waypoint (metres), from the follower
-  - [ ] remaining battery (%), from a simple energy model that integrates thrust over time
-        (the simulator has no battery, so this has to be modelled)
-- [ ] Custom Foxglove extension panel (TypeScript) that shows these values as a race display
-- [ ] Add the panel to the `Race` tab of `foxglove/dashboard_layout.json`
-- [ ] Document the new topics, nodes and `make` targets in this README and in
-      [ROS_CHEATSHEET.md](documentation/ROS_CHEATSHEET.md)
+The checklist of what is left to do is in [NEXT_STEPS.md](NEXT_STEPS.md).
 
 ## Repo layout
 
 ```
 FloatForwardROS2/
 ├── README.md
+├── NEXT_STEPS.md              what is left to do
 ├── Dockerfile                 the environment: ROS 2 Jazzy + colcon + rosdep + Gazebo + noVNC
 ├── docker/                    supervisord.conf + entrypoint.sh for the in-container GUI stack
 ├── compose.yml
@@ -270,7 +276,7 @@ FloatForwardROS2/
 ├── documentation/
 │   ├── SIMULATION.md          how the VRX simulation works
 │   └── ROS_CHEATSHEET.md      every topic, message type and node
-├── foxglove/                  dashboard_layout.json, the team's Foxglove layout
+├── foxglove/                  Foxglove layouts: dashboard_layout.json, slalom_layout.json, race_day_layout.json
 ├── scripts/                   helper scripts run by the Makefile (apply_boat_params.py, apply_environment.py)
 └── boat/                      ROS 2 package (ament_python)
     ├── package.xml            dependencies + build type

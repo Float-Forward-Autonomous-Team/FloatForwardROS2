@@ -1,0 +1,92 @@
+# The AI Class race day in simulation: `make races` runs these races one after another.
+# The 2027 courses are not published. They follow the 2025 and 2026 MEBC race pages;
+# sizes marked [TODO] are guesses until the organisers publish them.
+# Each course is placed ahead of the boat, wherever it has stopped after the race before.
+# Distances in metres, times in seconds of simulation time, thrust in newtons.
+
+/race_day:
+  ros__parameters:
+    races: all             # or a comma-separated list, e.g. "slalom,docking"; `make races RACES=...`
+
+    # driving, shared by every race
+    thrust: 1000.0         # racing thrust where speed is not controlled
+    lookahead: 6.0         # how far ahead on the path to aim
+    heading_gain: 1.2      # rad of engine angle per rad of heading error
+    yaw_rate_gain: 0.6     # rad of engine angle per rad/s, damps the turn
+    max_steer_deg: 40.0    # AI Class rule A_6: at least 40 degrees each side
+    start_delay: 3.0       # from placing a course to its start
+    time_limit: 300.0      # per race, then it is stopped
+    sensor_timeout: 2.0    # without GPS or IMU before the engine is stopped
+
+    # between races: drive out of the start area, then stop (and turn back) after every race
+    lead_out: 30.0         # straight out before the first race; the shore is just behind the start
+    transit_speed: 1.5     # m/s on the lead-out
+    brake_gain: 800.0      # N per m/s when braking
+    brake_thrust: 600.0    # most thrust used to brake
+    turn_thrust: 500.0     # while turning back toward the race area
+    turn_from_deg: 60.0    # turn back if the bow points further than this from the race area
+    turn_until_deg: 15.0
+    settle_time: 3.0       # at rest before the next course is placed
+    back_out_thrust: 400.0 # astern, to leave the berth after docking (too narrow to turn in)
+    back_out_clear: 5.0    # beyond the berth's mouth before turning
+
+    # speed control (docking and lead-out); feed-forward from boat_params_light.yaml drag
+    drag_linear: 100.0     # xU
+    drag_quadratic: 150.0  # xUU
+    speed_gain: 600.0      # N per m/s of speed error
+    max_forward: 1500.0
+    max_reverse: 800.0
+    decel: 0.3             # m/s^2, planned slowing down before a stop
+
+    # boat
+    gps_x: -0.85           # GPS position forward of the boat's centre
+    boat_length: 4.9       # for touch checks
+    boat_width: 2.4
+
+    spawn_buoys: true      # put the courses into Gazebo; false on a real boat
+
+    # Slalom, after the 2025 MEBC AI Slalom: buoys 20-25 m apart, round the last, weave back
+    slalom:
+      buoy_count: 4        # not counting the end buoy
+      buoy_spacing: 22.0
+      first_buoy: 20.0     # from the boat to the first buoy
+      start_line: 8.0      # start and finish line
+      clearance: 4.0       # how far to the side of each buoy to steer
+      buoy_radius: 0.35    # estimated from photos, not measured
+      course_bearing_deg: 0.0
+
+    # Figure of 8 around two marks (2026 winner: 44.44 s)
+    figure8:
+      first_mark: 25.0
+      mark_distance: 40.0  # [TODO] real distance not published
+      start_line: 8.0
+      loop_radius: 8.0     # how far from each mark the loop passes
+      mark_radius: 0.35
+      course_bearing_deg: 0.0
+
+    # Docking: leave the berth, through the entry buoys, round a mark, come back and stop
+    # in the berth (2026 winner: 39.27 s)
+    docking:
+      entry_distance: 12.0   # from the berth's centre to the entry buoys
+      entry_half_width: 4.0  # entry buoys at +-this
+      turn_mark: 35.0
+      clearance: 5.0         # how far from the turn mark to pass
+      berth_length: 8.0      # [TODO] berth size not published
+      berth_width: 5.5
+      mark_radius: 0.35
+      entry_radius: 0.25     # 0.5 m floats
+      cruise_speed: 1.5      # m/s
+      stop_tolerance: 1.5    # from the berth's centre that counts as docked
+      stop_speed: 0.15       # m/s that counts as stopped
+      stop_hold: 1.0         # how long it must stay stopped
+      give_up: 45.0          # after the berth entrance without docking
+      course_bearing_deg: 0.0
+
+    # Sprint (Fleet): dash to a green buoy whose bearing is told only at the start
+    sprint:
+      distance: 150.0          # MEBC 2026: under 740 m; kept short for the sydney_regatta lake
+      bearing_range_deg: 20.0  # drawn at random within +-this
+      seed: -1                 # -1: a new bearing every time; >= 0 repeats one
+      start_line: 8.0
+      finish_radius: 5.0       # from the buoy's centre
+      target_radius: 1.1       # 2.2 m green ring marker

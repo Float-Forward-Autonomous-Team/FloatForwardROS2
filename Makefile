@@ -1,4 +1,4 @@
-.PHONY: build up sh colcon vrx foxglove obstacles circles track race vrx-race slalom perception-deps live publish tunnel record replay-data down clean
+.PHONY: build up sh colcon vrx foxglove obstacles circles track race vrx-race races slalom perception-deps live publish tunnel record replay-data down clean
 
 WORLD ?= stationkeeping_task
 HEADLESS ?= False
@@ -65,24 +65,30 @@ circles: up  ## drive the boat in circles (run alongside `make vrx`); override w
 race: up  ## run a race stage with the Foxglove dashboard (start `make vrx` first); override with THRUST=<N>/STEER=<rad>
 	docker compose exec ros bash -lc "$(ROS_ENV) && ros2 launch boat race.launch.py thrust:=$(THRUST) steer:=$(STEER)"
 
-# the simulator for `make slalom`: two cameras (front and rear) and lighter sensors, so it runs faster
-vrx-race: ## launch the simulator for a test race; use this instead of `make vrx`
+# the simulator for `make races`: two cameras (front and rear) and lighter sensors, so it runs faster
+vrx-race: ## launch the simulator for the races; use this instead of `make vrx`
 	$(MAKE) vrx WORLD=sydney_regatta SENSOR_YAML=/ws/src/boat/boat/config/wamv_two_cameras.yaml \
 		BOAT_PARAMS=/ws/src/boat/boat/config/boat_params_light.yaml
 
-COURSE ?= /ws/src/boat/boat/config/race_slalom.yaml
+CONFIG ?= /ws/src/boat/boat/config/race_day.yaml
+RACES ?= all
 
 PERCEPTION ?= true
 REAR_DETECTION ?= false
 
-slalom: up  ## drive one test slalom and show it in Foxglove (start `make vrx-race` first); override with COURSE=<path>/PERCEPTION=false/REAR_DETECTION=true
-	docker compose exec ros bash -lc "$(ROS_ENV) && ros2 launch boat slalom.launch.py course:=$(COURSE) perception:=$(PERCEPTION) rear_detection:=$(REAR_DETECTION)"
+# one command for every race: slalom, figure of 8, docking and sprint, one after another.
+# Each race has its own tab in foxglove/race_day_layout.json.
+races: up  ## run the race day and show it in Foxglove (start `make vrx-race` first); override with RACES=slalom,docking/CONFIG=<path>/PERCEPTION=false/REAR_DETECTION=true
+	docker compose exec ros bash -lc "$(ROS_ENV) && ros2 launch boat race_day.launch.py config:=$(CONFIG) races:=$(RACES) perception:=$(PERCEPTION) rear_detection:=$(REAR_DETECTION)"
+
+slalom:  ## only the slalom (same as `make races RACES=slalom`)
+	$(MAKE) races RACES=slalom
 
 perception-deps: up  ## install what YOLO and the water segmentation need; again after every `make down`
 	docker compose exec ros bash -lc "$(ROS_ENV) && bash /ws/src/boat/models/install_deps.sh"
 
 # runs on the Mac, not in the container: the public live page prototype, a static page that reads foxglove_bridge directly
-live:    ## serve the public live page on http://localhost:8090 (USV-01 is live with `make slalom` or `make race`)
+live:    ## serve the public live page on http://localhost:8090 (USV-01 is live with `make races` or `make race`)
 	python3 -m http.server 8090 --bind 127.0.0.1 --directory live
 
 # runs on the Mac: deploy live/ to Vercel as a static site. The first run asks you to log in
@@ -92,7 +98,7 @@ publish: ## publish the public live page to Vercel (production)
 	npx --yes vercel deploy live --prod
 
 # runs on the Mac: share the public bridge (port 8766, read-only) through a Cloudflare quick tunnel
-tunnel:  ## make USV-01 live on the public page for anyone with the printed link (needs `make slalom` or `make race`, `brew install cloudflared`)
+tunnel:  ## make USV-01 live on the public page for anyone with the printed link (needs `make races` or `make race`, `brew install cloudflared`)
 	./scripts/public_tunnel.sh
 
 RECORD_S ?= 1800
@@ -101,7 +107,7 @@ PUBLIC_TOPICS = /wamv/sensors/gps/gps/fix /gps_track /wamv/sensors/imu/imu/data 
 	/detections /detections/inference_ms /race/state /race/progress /race/course \
 	/public/cameras/front/compressed /public/cameras/rear/compressed /public/camera_stats /public/lidar
 
-record: up  ## record what the public page shows, into recordings/; start it just before `make slalom`, it stops after the finish (or RECORD_S seconds, or Ctrl+C)
+record: up  ## record what the public page shows, into recordings/; start it just before `make slalom` or `make races`, it stops after the last race (or RECORD_S seconds, or Ctrl+C)
 	@# -T: no terminal, the recorder must not read the keyboard
 	docker compose exec -T ros bash -lc "$(ROS_ENV) && /ws/src/boat/scripts/record_public.sh $(RECORD_S) $(PUBLIC_TOPICS)"
 

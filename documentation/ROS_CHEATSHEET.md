@@ -58,3 +58,25 @@ Task-specific topics, by world:
 | `robot_state_publisher` | Publishes the boat's link frames from the URDF |
 | `pose_tf_broadcaster` | Forwards Gazebo sensor poses to `/tf` |
 | `optical_frame_publisher` (one per camera) | Republishes images in the optical frame |
+| `race_day` (ours, `make races`) | Runs the races in turn, drives the boat, scores each race, puts the courses into Gazebo |
+
+## Race day topics (`race_day`)
+
+`<race>` is `slalom`, `figure8`, `docking` or `sprint`.
+
+| Topic | Type | Content |
+|---|---|---|
+| `/race/state` | `std_msgs/msg/String` | What the boat is doing, e.g. `DOCKING RACING: next mark out`, `STOPPING` |
+| `/race/progress` | `std_msgs/msg/String` | JSON for the live page: race, time, gates, touches, distance off the planned line |
+| `/race/scoreboard` | `sensor_msgs/msg/CompressedImage` | Scoreboard of the race being run |
+| `/race/summary` | `sensor_msgs/msg/CompressedImage` | Table of every race of the day |
+| `/race/markers`, `/race/course` | `visualization_msgs/msg/MarkerArray`, `foxglove_msgs/msg/GeoJSON` | Course of the race being run, for the 3D and Map panels |
+| `/race/elapsed`, `/race/speed_kn`, `/race/heading_deg`, `/race/next_gate_m`, `/race/passed`, `/race/missed`, `/race/touched` | `std_msgs/msg/Float64` | Numbers of the race being run, for plots |
+| `/race/result` | `std_msgs/msg/String` (latched) | JSON with every race's result, once the day is over |
+| `/race/<race>/scoreboard` | `sensor_msgs/msg/CompressedImage` | That race's scoreboard: up next, running or final |
+| `/race/<race>/markers`, `/race/<race>/course` | `visualization_msgs/msg/MarkerArray`, `foxglove_msgs/msg/GeoJSON` | That race's buoys, berth, planned line and driven track |
+| `/race/<race>/result` | `std_msgs/msg/String` (latched) | That race's result as JSON |
+
+TF frames: `race_map` is the boat's centre at the first GPS fix, with x along its heading then;
+`race_<race>` sits under it where that race's course was placed. The boat is published as
+`race_map` → `wamv/wamv/base_link`.

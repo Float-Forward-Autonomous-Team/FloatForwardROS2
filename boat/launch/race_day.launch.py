@@ -1,4 +1,7 @@
-"""Launch the test slalom next to `make vrx-race`, with Foxglove, GPS track and perception.
+"""Launch the race day next to `make vrx-race`, with Foxglove, GPS track and perception.
+
+`races` picks the races (all four by default, or e.g. "slalom,docking"); `config` is the
+race_day.yaml with every course size and driving gain.
 
 With public:=true (the default) it also starts the read-only side for the public live page
 (public.launch.py) and the true buoy positions the page shows.
@@ -148,13 +151,18 @@ def perception(context):
 
 
 def generate_launch_description():
-    """Build the launch description for the test slalom."""
+    """Build the launch description for the race day."""
     share = get_package_share_directory("boat")
-    default = os.path.join(share, "config", "race_slalom.yaml")
+    default = os.path.join(share, "config", "race_day.yaml")
     public = IfCondition(LaunchConfiguration("public"))
     return LaunchDescription(
         [
-            DeclareLaunchArgument("course", default_value=default, description="race config file"),
+            DeclareLaunchArgument("config", default_value=default, description="race config file"),
+            DeclareLaunchArgument(
+                "races",
+                default_value="all",
+                description='races in order: "all", or e.g. "slalom,figure8,docking,sprint"',
+            ),
             DeclareLaunchArgument(
                 "foxglove", default_value="true", description="also start foxglove_bridge"
             ),
@@ -190,9 +198,13 @@ def generate_launch_description():
             ),
             Node(
                 package="boat",
-                executable="slalom_race",
-                name="slalom_race",
-                parameters=[LaunchConfiguration("course"), SIM_TIME],
+                executable="race_day",
+                name="race_day",
+                parameters=[
+                    LaunchConfiguration("config"),
+                    SIM_TIME,
+                    {"races": LaunchConfiguration("races")},
+                ],
                 output="screen",
             ),
             Node(

@@ -1,4 +1,6 @@
-"""Simulation only: put race buoys into Gazebo and take them out again."""
+"""Simulation only: put race buoys and berths into Gazebo and take them out again."""
+
+import math
 
 import subprocess
 import time
@@ -11,16 +13,19 @@ RELEASE_TOPIC = "/vrx/release"
 PREFIX = "race_buoy_"
 TIMEOUT_MS = 5000
 
+DRAFT = 0.2  # m of every buoy and pontoon below the water line
 # Single quotes only: the text goes inside a double-quoted message field.
 SDF = """<?xml version='1.0'?>
 <sdf version='1.9'><model name='{name}'><static>true</static><link name='link'>
-  <visual name='v'><pose>0 0 0.45 0 0 0</pose>
-    <geometry><cylinder><radius>{radius}</radius><length>1.3</length></cylinder></geometry>
+  <visual name='v'><pose>0 0 {z} 0 0 0</pose>
+    <geometry>{shape}</geometry>
     <material><ambient>{rgb} 1</ambient><diffuse>{rgb} 1</diffuse></material></visual>
-  <collision name='c'><pose>0 0 0.45 0 0 0</pose>
-    <geometry><cylinder><radius>{radius}</radius><length>1.3</length></cylinder></geometry>
+  <collision name='c'><pose>0 0 {z} 0 0 0</pose>
+    <geometry>{shape}</geometry>
   </collision>
 </link></model></sdf>"""
+CYLINDER = "<cylinder><radius>{}</radius><length>{}</length></cylinder>"
+BOX = "<box><size>{} {} {}</size></box>"
 
 
 class GazeboCourse:
@@ -72,12 +77,23 @@ class GazeboCourse:
         for name in sorted(self.existing):
             self.call("remove", "Entity", f'name: "{name}", type: MODEL')
 
-    def spawn(self, name, x, y, radius, rgb):
-        """Put a static buoy at world position (x, y); True if Gazebo accepted it."""
+    def spawn(self, name, x, y, radius, rgb, height=1.3):
+        """Put a static round buoy at world position (x, y); True if Gazebo accepted it."""
+        return self.create(name, x, y, 0.0, CYLINDER.format(radius, height), height, rgb)
+
+    def spawn_box(self, name, x, y, yaw, size, rgb):
+        """Put a static box (length, width, height) centred at (x, y), turned by `yaw` rad."""
+        return self.create(name, x, y, yaw, BOX.format(*size), size[2], rgb)
+
+    def create(self, name, x, y, yaw, shape, height, rgb):
+        """Put one static model into the world; True if Gazebo accepted it."""
         name = f"{PREFIX}{self.run}_{name}"
-        sdf = SDF.format(name=name, radius=radius, rgb=" ".join(map(str, rgb)))
+        sdf = SDF.format(
+            name=name, z=height / 2.0 - DRAFT, shape=shape, rgb=" ".join(map(str, rgb))
+        )
         sdf = " ".join(sdf.split())
-        pose = f"position {{x: {x} y: {y}}} orientation {{w: 1}}"
+        turn = f"orientation {{z: {math.sin(yaw / 2.0)} w: {math.cos(yaw / 2.0)}}}"
+        pose = f"position {{x: {x} y: {y}}} {turn}"
         return self.call("create", "EntityFactory", f'sdf: "{sdf}" name: "{name}" pose {{{pose}}}')
 
     def release(self):

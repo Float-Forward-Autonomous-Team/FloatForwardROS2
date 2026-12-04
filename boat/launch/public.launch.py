@@ -1,6 +1,6 @@
 """Launch the public side of the live page: a read-only bridge, small camera JPEGs and lidar.
 
-Included by race.launch.py and slalom.launch.py. The bridge on port 8766 is the one exposed to
+Included by race.launch.py and race_day.launch.py. The bridge on port 8766 is the one exposed to
 the internet through the tunnel. It can only stream the topics below; clients cannot publish,
 call services or read and set parameters, so nothing reaching it can command the boat.
 """

@@ -3,6 +3,9 @@
 Everything is in the course frame: metres, origin where the boat starts, x along the line
 of buoys, y to port. The boat weaves through the buoys on the way out, rounds the end
 buoy and weaves back, as in the 2025 MEBC AI Slalom.
+
+The Gate, Course and Referee here are shared by every race; the other courses are built in
+race_courses.py.
 """
 
 import math
@@ -18,25 +21,46 @@ class Gate:
     """A line across the course at `x`, to be crossed in `direction` with the buoy on one side.
 
     direction is +1 outbound and -1 on the way back. side is the side of the buoy the boat
-    must pass on: +1 port (y > 0), -1 starboard, 0 anywhere.
+    must pass on: +1 port (y > 0), -1 starboard, 0 anywhere. between > 0 instead asks the
+    boat to pass with |y| < between, as through a pair of entry buoys.
     """
 
     name: str
     x: float
     direction: int
     side: int
+    between: float = 0.0
+
+    @property
+    def scored(self):
+        """True for gates that count as passed or missed (not the start or finish line)."""
+        return self.side != 0 or self.between > 0.0
+
+    def ok(self, y):
+        """Return True if crossing at sideways position `y` passes this gate."""
+        if self.between > 0.0:
+            return abs(y) < self.between
+        return self.side * y > 0.0
 
 
 @dataclass(frozen=True)
 class Course:
-    """The buoys, the gates in the order they must be passed, and the line to steer along."""
+    """The buoys, the gates in the order they must be passed, and the line to steer along.
 
-    buoys: list  # (x, y, is_end_buoy)
+    A course whose last gate is not a finish line ends another way: `stop` (dock and stop
+    there) or `target` (reach it). `walls` are the berth's sides, as (x0, y0, x1, y1).
+    """
+
+    buoys: list  # (x, y, role, radius); role is a key of race_courses.BUOY_LOOKS
     gates: list
     path: list  # (x, y), about 0.5 m apart
+    walls: tuple = ()
+    stop: tuple = None  # (x, y, heading in rad) to stop at
+    target: tuple = None  # (x, y) to reach
+    finish_radius: float = 0.0  # m from `target`
 
 
-def build_course(count, spacing, first, start_line, clearance):
+def build_course(count, spacing, first, start_line, clearance, radius=0.35):
     """Build the slalom: `count` buoys `spacing` apart, then an end buoy to round."""
     if count < 1:
         raise ValueError("a slalom needs at least one buoy")
@@ -50,7 +74,7 @@ def build_course(count, spacing, first, start_line, clearance):
     sides = [1 if i % 2 == 0 else -1 for i in range(count)]
     end_side = -sides[-1]  # keep alternating around the end buoy
 
-    buoys = [(x, 0.0, False) for x in xs] + [(x_end, 0.0, True)]
+    buoys = [(x, 0.0, "pylon", radius) for x in xs] + [(x_end, 0.0, "end", radius)]
     gates = [Gate("start", start_line, 1, 0)]
     gates += [Gate(f"buoy {i + 1}", xs[i], 1, sides[i]) for i in range(count)]
     gates += [Gate("end out", x_end, 1, end_side), Gate("end back", x_end, -1, -end_side)]
@@ -92,11 +116,16 @@ def smooth(points, step=0.5):
 
 
 class Referee:
-    """Watches where the boat goes and scores the gates, independently of the steering."""
+    """Watches where the boat goes and scores the gates, independently of the steering.
 
-    def __init__(self, gates):
+    The first gate starts the clock. With finish_gate (the default) the last gate stops it;
+    otherwise every later gate is scored and the race ends by calling finish().
+    """
+
+    def __init__(self, gates, finish_gate=True):
         """Start before the first gate."""
         self.gates = gates
+        self.finish_gate = finish_gate
         self.index = 0
         self.passed = 0
         self.missed = []
@@ -144,12 +173,20 @@ class Referee:
         """Record one crossing at sideways position `y` and time `when`."""
         if self.index == 0:
             self.start_time = when
-        elif self.index == len(self.gates) - 1:
+        elif self.finish_gate and self.index == len(self.gates) - 1:
             self.finish_time = when
-        elif gate.side * y > 0.0:
+        elif gate.ok(y):
             self.passed += 1
         else:
             self.missed.append(gate.name)
+
+    def finish(self, when):
+        """Stop the clock now (the race ended without a finish line, or ran out of time)."""
+        if self.finished:
+            return
+        if not self.started:
+            self.start_time = when
+        self.finish_time = when
 
 
 def pursue(path, start_index, x, y, lookahead, window=40):

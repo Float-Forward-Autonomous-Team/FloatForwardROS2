@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Record the public page's topics until the race is over. Runs inside the container, see `make record`.
 #   record_public.sh <max seconds> <topic>...
-# Stops a few seconds after slalom_race publishes the result, after <max seconds>, or on Ctrl+C.
+# Stops a few seconds after race_day publishes the day's result, after <max seconds>, or on Ctrl+C.
 set -uo pipefail
 max_s=$1
 shift

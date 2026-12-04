@@ -1,7 +1,7 @@
 """Simulation-only: publish Gazebo's ground-truth obstacle positions as Foxglove/RViz markers.
 
 Reads every model pose straight from Gazebo (/world/<world>/pose/info), keeps the
-configured obstacles and the slalom buoys that are within max_range of the boat, and
+configured obstacles and the race buoys that are within max_range of the boat, and
 publishes them as a MarkerArray in the boat's frame. Works only in simulation, since a real
 boat has no ground truth. Useful as a stand-in until a detection node exists, and later as
 the reference to check detections against.
@@ -26,8 +26,12 @@ COLORS = {
     "blue": (0.1, 0.3, 0.9),
     "buoy": (0.95, 0.95, 0.95),
     "end_buoy": (0.1, 0.75, 0.25),
+    "mark": (1.0, 0.5, 0.05),
+    "turn_mark": (1.0, 0.5, 0.05),
+    "entry": (1.0, 0.5, 0.05),
+    "sprint_buoy": (0.1, 0.75, 0.25),
 }
-# The slalom's buoys are named race_buoy_<run>_<label>, see gz_buoys.
+# The race buoys are named race_buoy_<run>_<label>, see gz_buoys and race_day.
 RACE_BUOY = re.compile(r"race_buoy_\d+_(\w+)")
 
 
@@ -36,7 +40,9 @@ def obstacle_label(name, obstacles):
     if name in obstacles:
         return name
     match = RACE_BUOY.fullmatch(name)
-    return match.group(1) if match else None
+    if match is None or match.group(1).startswith("berth"):
+        return None  # the docking berth's pontoons are walls, not buoys
+    return match.group(1)
 
 
 def yaw_from_quaternion(q):

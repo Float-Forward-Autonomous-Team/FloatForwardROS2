@@ -32,7 +32,7 @@ setup(
             "gps_track = boat.gps_track:main",
             "public_camera = boat.public_camera:main",
             "public_lidar = boat.public_lidar:main",
-            "slalom_race = boat.slalom_race:main",
+            "race_day = boat.race_day:main",
             "lidar_obstacles = boat.lidar_obstacles:main",
             "water_segmentation = boat.water_segmentation:main",
             "yolo_detector = boat.yolo_detector:main",
