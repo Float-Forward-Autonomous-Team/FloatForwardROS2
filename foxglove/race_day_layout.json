@@ -1,0 +1,1186 @@
+{
+ "configById": {
+  "Image!summary": {
+   "foxglovePanelTitle": "Race day: every race",
+   "imageMode": {
+    "imageTopic": "/race/summary"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Image!current": {
+   "foxglovePanelTitle": "Race being run",
+   "imageMode": {
+    "imageTopic": "/race/scoreboard"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "3D!day": {
+   "foxglovePanelTitle": "All courses",
+   "cameraState": {
+    "distance": 230,
+    "perspective": true,
+    "phi": 45,
+    "thetaOffset": 0,
+    "targetOffset": [
+     80,
+     0,
+     0
+    ],
+    "target": [
+     0,
+     0,
+     0
+    ],
+    "targetOrientation": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "fovy": 45,
+    "near": 0.5,
+    "far": 5000
+   },
+   "followMode": "follow-none",
+   "followTf": "race_map",
+   "scene": {
+    "transforms": {
+     "showLabel": false,
+     "axisScale": 0.3
+    }
+   },
+   "transforms": {},
+   "topics": {
+    "/race/slalom/markers": {
+     "visible": true
+    },
+    "/race/figure8/markers": {
+     "visible": true
+    },
+    "/race/docking/markers": {
+     "visible": true
+    },
+    "/race/sprint/markers": {
+     "visible": true
+    },
+    "/wamv/sensors/lidars/lidar_wamv_sensor/points": {
+     "visible": true,
+     "pointSize": 3,
+     "colorField": "intensity",
+     "colorMode": "flat",
+     "flatColor": "#00e5ff",
+     "decayTime": 0
+    }
+   },
+   "layers": {
+    "grid": {
+     "visible": true,
+     "layerId": "foxglove.Grid",
+     "label": "Grid",
+     "frameId": "race_map",
+     "size": 240,
+     "divisions": 24,
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "order": 1,
+     "color": "#2f3b52"
+    },
+    "boat": {
+     "visible": true,
+     "layerId": "foxglove.Urdf",
+     "label": "Boat",
+     "sourceType": "topic",
+     "topic": "/wamv/robot_description",
+     "framePrefix": "wamv/",
+     "displayMode": "auto",
+     "order": 2
+    }
+   },
+   "publish": {}
+  },
+  "map!day": {
+   "foxglovePanelTitle": "All courses on the map",
+   "center": {
+    "lat": -33.72228,
+    "lon": 150.67437
+   },
+   "zoomLevel": 17,
+   "layer": "map",
+   "followTopic": "",
+   "disabledTopics": [
+    "/race/course"
+   ],
+   "topicColors": {}
+  },
+  "Image!front": {
+   "foxglovePanelTitle": "Front camera",
+   "imageMode": {
+    "imageTopic": "/wamv/sensors/cameras/front_camera_sensor/optical/image_raw"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Image!rear": {
+   "foxglovePanelTitle": "Rear camera",
+   "imageMode": {
+    "imageTopic": "/wamv/sensors/cameras/rear_camera_sensor/optical/image_raw"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Image!score_slalom": {
+   "foxglovePanelTitle": "Slalom",
+   "imageMode": {
+    "imageTopic": "/race/slalom/scoreboard"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "3D!slalom": {
+   "foxglovePanelTitle": "Slalom course",
+   "cameraState": {
+    "distance": 110,
+    "perspective": true,
+    "phi": 45,
+    "thetaOffset": 0,
+    "targetOffset": [
+     60,
+     0,
+     0
+    ],
+    "target": [
+     0,
+     0,
+     0
+    ],
+    "targetOrientation": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "fovy": 45,
+    "near": 0.5,
+    "far": 5000
+   },
+   "followMode": "follow-none",
+   "followTf": "race_slalom",
+   "scene": {
+    "transforms": {
+     "showLabel": false,
+     "axisScale": 0.3
+    }
+   },
+   "transforms": {},
+   "topics": {
+    "/race/slalom/markers": {
+     "visible": true
+    },
+    "/perception/obstacle_markers": {
+     "visible": true
+    },
+    "/wamv/sensors/lidars/lidar_wamv_sensor/points": {
+     "visible": true,
+     "pointSize": 3,
+     "colorField": "intensity",
+     "colorMode": "flat",
+     "flatColor": "#00e5ff",
+     "decayTime": 0
+    }
+   },
+   "layers": {
+    "grid": {
+     "visible": true,
+     "layerId": "foxglove.Grid",
+     "label": "Grid",
+     "frameId": "race_slalom",
+     "size": 240,
+     "divisions": 24,
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "order": 1,
+     "color": "#2f3b52"
+    },
+    "boat": {
+     "visible": true,
+     "layerId": "foxglove.Urdf",
+     "label": "Boat",
+     "sourceType": "topic",
+     "topic": "/wamv/robot_description",
+     "framePrefix": "wamv/",
+     "displayMode": "auto",
+     "order": 2
+    }
+   },
+   "publish": {}
+  },
+  "map!slalom": {
+   "foxglovePanelTitle": "Slalom on the map",
+   "center": {
+    "lat": -33.72228,
+    "lon": 150.67437
+   },
+   "zoomLevel": 17,
+   "layer": "map",
+   "followTopic": "",
+   "disabledTopics": [
+    "/race/figure8/course",
+    "/race/docking/course",
+    "/race/sprint/course",
+    "/race/course"
+   ],
+   "topicColors": {}
+  },
+  "Image!front_slalom": {
+   "foxglovePanelTitle": "Front camera",
+   "imageMode": {
+    "imageTopic": "/wamv/sensors/cameras/front_camera_sensor/optical/image_raw"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Image!rear_slalom": {
+   "foxglovePanelTitle": "Rear camera",
+   "imageMode": {
+    "imageTopic": "/wamv/sensors/cameras/rear_camera_sensor/optical/image_raw"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Plot!slalom": {
+   "foxglovePanelTitle": "Race being run: speed (kn) and distance to next gate (m)",
+   "showLegend": true,
+   "legendDisplay": "top",
+   "showPlotValuesInLegend": true,
+   "isSynced": true,
+   "xAxisVal": "timestamp",
+   "followingViewWidth": 60,
+   "paths": [
+    {
+     "value": "/race/speed_kn.data",
+     "enabled": true,
+     "timestampMethod": "receiveTime",
+     "label": "speed kn"
+    },
+    {
+     "value": "/race/next_gate_m.data",
+     "enabled": true,
+     "timestampMethod": "receiveTime",
+     "label": "next gate m"
+    }
+   ],
+   "minYValue": 0
+  },
+  "Image!score_figure8": {
+   "foxglovePanelTitle": "Figure of 8",
+   "imageMode": {
+    "imageTopic": "/race/figure8/scoreboard"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "3D!figure8": {
+   "foxglovePanelTitle": "Figure of 8 course",
+   "cameraState": {
+    "distance": 110,
+    "perspective": true,
+    "phi": 45,
+    "thetaOffset": 0,
+    "targetOffset": [
+     45,
+     0,
+     0
+    ],
+    "target": [
+     0,
+     0,
+     0
+    ],
+    "targetOrientation": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "fovy": 45,
+    "near": 0.5,
+    "far": 5000
+   },
+   "followMode": "follow-none",
+   "followTf": "race_figure8",
+   "scene": {
+    "transforms": {
+     "showLabel": false,
+     "axisScale": 0.3
+    }
+   },
+   "transforms": {},
+   "topics": {
+    "/race/figure8/markers": {
+     "visible": true
+    },
+    "/perception/obstacle_markers": {
+     "visible": true
+    },
+    "/wamv/sensors/lidars/lidar_wamv_sensor/points": {
+     "visible": true,
+     "pointSize": 3,
+     "colorField": "intensity",
+     "colorMode": "flat",
+     "flatColor": "#00e5ff",
+     "decayTime": 0
+    }
+   },
+   "layers": {
+    "grid": {
+     "visible": true,
+     "layerId": "foxglove.Grid",
+     "label": "Grid",
+     "frameId": "race_figure8",
+     "size": 240,
+     "divisions": 24,
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "order": 1,
+     "color": "#2f3b52"
+    },
+    "boat": {
+     "visible": true,
+     "layerId": "foxglove.Urdf",
+     "label": "Boat",
+     "sourceType": "topic",
+     "topic": "/wamv/robot_description",
+     "framePrefix": "wamv/",
+     "displayMode": "auto",
+     "order": 2
+    }
+   },
+   "publish": {}
+  },
+  "map!figure8": {
+   "foxglovePanelTitle": "Figure of 8 on the map",
+   "center": {
+    "lat": -33.72228,
+    "lon": 150.67437
+   },
+   "zoomLevel": 17,
+   "layer": "map",
+   "followTopic": "",
+   "disabledTopics": [
+    "/race/slalom/course",
+    "/race/docking/course",
+    "/race/sprint/course",
+    "/race/course"
+   ],
+   "topicColors": {}
+  },
+  "Image!front_figure8": {
+   "foxglovePanelTitle": "Front camera",
+   "imageMode": {
+    "imageTopic": "/wamv/sensors/cameras/front_camera_sensor/optical/image_raw"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Image!rear_figure8": {
+   "foxglovePanelTitle": "Rear camera",
+   "imageMode": {
+    "imageTopic": "/wamv/sensors/cameras/rear_camera_sensor/optical/image_raw"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Plot!figure8": {
+   "foxglovePanelTitle": "Race being run: speed (kn) and distance to next gate (m)",
+   "showLegend": true,
+   "legendDisplay": "top",
+   "showPlotValuesInLegend": true,
+   "isSynced": true,
+   "xAxisVal": "timestamp",
+   "followingViewWidth": 60,
+   "paths": [
+    {
+     "value": "/race/speed_kn.data",
+     "enabled": true,
+     "timestampMethod": "receiveTime",
+     "label": "speed kn"
+    },
+    {
+     "value": "/race/next_gate_m.data",
+     "enabled": true,
+     "timestampMethod": "receiveTime",
+     "label": "next gate m"
+    }
+   ],
+   "minYValue": 0
+  },
+  "Image!score_docking": {
+   "foxglovePanelTitle": "Docking",
+   "imageMode": {
+    "imageTopic": "/race/docking/scoreboard"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "3D!docking": {
+   "foxglovePanelTitle": "Docking course",
+   "cameraState": {
+    "distance": 70,
+    "perspective": true,
+    "phi": 45,
+    "thetaOffset": 0,
+    "targetOffset": [
+     20,
+     0,
+     0
+    ],
+    "target": [
+     0,
+     0,
+     0
+    ],
+    "targetOrientation": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "fovy": 45,
+    "near": 0.5,
+    "far": 5000
+   },
+   "followMode": "follow-none",
+   "followTf": "race_docking",
+   "scene": {
+    "transforms": {
+     "showLabel": false,
+     "axisScale": 0.3
+    }
+   },
+   "transforms": {},
+   "topics": {
+    "/race/docking/markers": {
+     "visible": true
+    },
+    "/perception/obstacle_markers": {
+     "visible": true
+    },
+    "/wamv/sensors/lidars/lidar_wamv_sensor/points": {
+     "visible": true,
+     "pointSize": 3,
+     "colorField": "intensity",
+     "colorMode": "flat",
+     "flatColor": "#00e5ff",
+     "decayTime": 0
+    }
+   },
+   "layers": {
+    "grid": {
+     "visible": true,
+     "layerId": "foxglove.Grid",
+     "label": "Grid",
+     "frameId": "race_docking",
+     "size": 240,
+     "divisions": 24,
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "order": 1,
+     "color": "#2f3b52"
+    },
+    "boat": {
+     "visible": true,
+     "layerId": "foxglove.Urdf",
+     "label": "Boat",
+     "sourceType": "topic",
+     "topic": "/wamv/robot_description",
+     "framePrefix": "wamv/",
+     "displayMode": "auto",
+     "order": 2
+    }
+   },
+   "publish": {}
+  },
+  "map!docking": {
+   "foxglovePanelTitle": "Docking on the map",
+   "center": {
+    "lat": -33.72228,
+    "lon": 150.67437
+   },
+   "zoomLevel": 17,
+   "layer": "map",
+   "followTopic": "",
+   "disabledTopics": [
+    "/race/slalom/course",
+    "/race/figure8/course",
+    "/race/sprint/course",
+    "/race/course"
+   ],
+   "topicColors": {}
+  },
+  "Image!front_docking": {
+   "foxglovePanelTitle": "Front camera",
+   "imageMode": {
+    "imageTopic": "/wamv/sensors/cameras/front_camera_sensor/optical/image_raw"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Image!rear_docking": {
+   "foxglovePanelTitle": "Rear camera",
+   "imageMode": {
+    "imageTopic": "/wamv/sensors/cameras/rear_camera_sensor/optical/image_raw"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Plot!docking": {
+   "foxglovePanelTitle": "Race being run: speed (kn) and distance to next gate (m)",
+   "showLegend": true,
+   "legendDisplay": "top",
+   "showPlotValuesInLegend": true,
+   "isSynced": true,
+   "xAxisVal": "timestamp",
+   "followingViewWidth": 60,
+   "paths": [
+    {
+     "value": "/race/speed_kn.data",
+     "enabled": true,
+     "timestampMethod": "receiveTime",
+     "label": "speed kn"
+    },
+    {
+     "value": "/race/next_gate_m.data",
+     "enabled": true,
+     "timestampMethod": "receiveTime",
+     "label": "next gate m"
+    }
+   ],
+   "minYValue": 0
+  },
+  "Image!score_sprint": {
+   "foxglovePanelTitle": "Sprint",
+   "imageMode": {
+    "imageTopic": "/race/sprint/scoreboard"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "3D!sprint": {
+   "foxglovePanelTitle": "Sprint course",
+   "cameraState": {
+    "distance": 200,
+    "perspective": true,
+    "phi": 45,
+    "thetaOffset": 0,
+    "targetOffset": [
+     75,
+     0,
+     0
+    ],
+    "target": [
+     0,
+     0,
+     0
+    ],
+    "targetOrientation": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "fovy": 45,
+    "near": 0.5,
+    "far": 5000
+   },
+   "followMode": "follow-none",
+   "followTf": "race_sprint",
+   "scene": {
+    "transforms": {
+     "showLabel": false,
+     "axisScale": 0.3
+    }
+   },
+   "transforms": {},
+   "topics": {
+    "/race/sprint/markers": {
+     "visible": true
+    },
+    "/perception/obstacle_markers": {
+     "visible": true
+    },
+    "/wamv/sensors/lidars/lidar_wamv_sensor/points": {
+     "visible": true,
+     "pointSize": 3,
+     "colorField": "intensity",
+     "colorMode": "flat",
+     "flatColor": "#00e5ff",
+     "decayTime": 0
+    }
+   },
+   "layers": {
+    "grid": {
+     "visible": true,
+     "layerId": "foxglove.Grid",
+     "label": "Grid",
+     "frameId": "race_sprint",
+     "size": 240,
+     "divisions": 24,
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "order": 1,
+     "color": "#2f3b52"
+    },
+    "boat": {
+     "visible": true,
+     "layerId": "foxglove.Urdf",
+     "label": "Boat",
+     "sourceType": "topic",
+     "topic": "/wamv/robot_description",
+     "framePrefix": "wamv/",
+     "displayMode": "auto",
+     "order": 2
+    }
+   },
+   "publish": {}
+  },
+  "map!sprint": {
+   "foxglovePanelTitle": "Sprint on the map",
+   "center": {
+    "lat": -33.72228,
+    "lon": 150.67437
+   },
+   "zoomLevel": 17,
+   "layer": "map",
+   "followTopic": "",
+   "disabledTopics": [
+    "/race/slalom/course",
+    "/race/figure8/course",
+    "/race/docking/course",
+    "/race/course"
+   ],
+   "topicColors": {}
+  },
+  "Image!front_sprint": {
+   "foxglovePanelTitle": "Front camera",
+   "imageMode": {
+    "imageTopic": "/wamv/sensors/cameras/front_camera_sensor/optical/image_raw"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Image!rear_sprint": {
+   "foxglovePanelTitle": "Rear camera",
+   "imageMode": {
+    "imageTopic": "/wamv/sensors/cameras/rear_camera_sensor/optical/image_raw"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Plot!sprint": {
+   "foxglovePanelTitle": "Race being run: speed (kn) and distance to next gate (m)",
+   "showLegend": true,
+   "legendDisplay": "top",
+   "showPlotValuesInLegend": true,
+   "isSynced": true,
+   "xAxisVal": "timestamp",
+   "followingViewWidth": 60,
+   "paths": [
+    {
+     "value": "/race/speed_kn.data",
+     "enabled": true,
+     "timestampMethod": "receiveTime",
+     "label": "speed kn"
+    },
+    {
+     "value": "/race/next_gate_m.data",
+     "enabled": true,
+     "timestampMethod": "receiveTime",
+     "label": "next gate m"
+    }
+   ],
+   "minYValue": 0
+  },
+  "Image!combined": {
+   "foxglovePanelTitle": "Front camera: segmentation + detections",
+   "imageMode": {
+    "imageTopic": "/perception/combined_overlay"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Image!water": {
+   "foxglovePanelTitle": "Water segmentation",
+   "imageMode": {
+    "imageTopic": "/perception/water_overlay"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Image!yolo": {
+   "foxglovePanelTitle": "Detections, front camera",
+   "imageMode": {
+    "imageTopic": "/perception/yolo_overlay"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Image!yolorear": {
+   "foxglovePanelTitle": "Detections, rear camera",
+   "imageMode": {
+    "imageTopic": "/perception/rear/yolo_overlay"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "3D!lidar": {
+   "foxglovePanelTitle": "LiDAR obstacles (boxes) around the boat",
+   "cameraState": {
+    "distance": 45,
+    "perspective": true,
+    "phi": 50,
+    "thetaOffset": 90,
+    "targetOffset": [
+     6,
+     0,
+     0
+    ],
+    "target": [
+     0,
+     0,
+     0
+    ],
+    "targetOrientation": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "fovy": 45,
+    "near": 0.5,
+    "far": 5000
+   },
+   "followMode": "follow-pose",
+   "followTf": "wamv/wamv/base_link",
+   "scene": {
+    "transforms": {
+     "showLabel": false,
+     "axisScale": 0.3
+    }
+   },
+   "transforms": {},
+   "topics": {
+    "/race/markers": {
+     "visible": true
+    },
+    "/perception/obstacle_markers": {
+     "visible": true
+    },
+    "/wamv/sensors/lidars/lidar_wamv_sensor/points": {
+     "visible": true,
+     "pointSize": 3,
+     "colorField": "intensity",
+     "colorMode": "flat",
+     "flatColor": "#00e5ff",
+     "decayTime": 0
+    },
+    "/perception/water_scan": {
+     "visible": true,
+     "pointSize": 6,
+     "colorField": "range",
+     "colorMode": "flat",
+     "flatColor": "#ff9d2e"
+    }
+   },
+   "layers": {
+    "grid": {
+     "visible": true,
+     "layerId": "foxglove.Grid",
+     "label": "Grid",
+     "frameId": "race_map",
+     "size": 240,
+     "divisions": 24,
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "order": 1,
+     "color": "#2f3b52"
+    },
+    "boat": {
+     "visible": true,
+     "layerId": "foxglove.Urdf",
+     "label": "Boat",
+     "sourceType": "topic",
+     "topic": "/wamv/robot_description",
+     "framePrefix": "wamv/",
+     "displayMode": "auto",
+     "order": 2
+    }
+   },
+   "publish": {}
+  },
+  "Image!rear2": {
+   "foxglovePanelTitle": "Rear camera",
+   "imageMode": {
+    "imageTopic": "/wamv/sensors/cameras/rear_camera_sensor/optical/image_raw"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Image!rear3": {
+   "foxglovePanelTitle": "Rear camera",
+   "imageMode": {
+    "imageTopic": "/wamv/sensors/cameras/rear_camera_sensor/optical/image_raw"
+   },
+   "cameraState": {},
+   "followMode": "follow-pose",
+   "scene": {},
+   "transforms": {},
+   "topics": {},
+   "layers": {},
+   "publish": {}
+  },
+  "Tab!raceday": {
+   "activeTabIdx": 0,
+   "tabs": [
+    {
+     "title": "Race day",
+     "layout": {
+      "first": {
+       "first": "Image!summary",
+       "second": "Image!current",
+       "direction": "column",
+       "splitPercentage": 72
+      },
+      "second": {
+       "first": {
+        "first": "3D!day",
+        "second": {
+         "first": "Image!front",
+         "second": "Image!rear",
+         "direction": "row",
+         "splitPercentage": 50
+        },
+        "direction": "column",
+        "splitPercentage": 55
+       },
+       "second": "map!day",
+       "direction": "row",
+       "splitPercentage": 66
+      },
+      "direction": "column",
+      "splitPercentage": 34
+     }
+    },
+    {
+     "title": "Slalom",
+     "layout": {
+      "first": "Image!score_slalom",
+      "second": {
+       "first": {
+        "first": "3D!slalom",
+        "second": {
+         "first": "Image!front_slalom",
+         "second": "Image!rear_slalom",
+         "direction": "row",
+         "splitPercentage": 50
+        },
+        "direction": "column",
+        "splitPercentage": 55
+       },
+       "second": {
+        "first": "map!slalom",
+        "second": "Plot!slalom",
+        "direction": "column",
+        "splitPercentage": 58
+       },
+       "direction": "row",
+       "splitPercentage": 68
+      },
+      "direction": "column",
+      "splitPercentage": 16
+     }
+    },
+    {
+     "title": "Figure of 8",
+     "layout": {
+      "first": "Image!score_figure8",
+      "second": {
+       "first": {
+        "first": "3D!figure8",
+        "second": {
+         "first": "Image!front_figure8",
+         "second": "Image!rear_figure8",
+         "direction": "row",
+         "splitPercentage": 50
+        },
+        "direction": "column",
+        "splitPercentage": 55
+       },
+       "second": {
+        "first": "map!figure8",
+        "second": "Plot!figure8",
+        "direction": "column",
+        "splitPercentage": 58
+       },
+       "direction": "row",
+       "splitPercentage": 68
+      },
+      "direction": "column",
+      "splitPercentage": 16
+     }
+    },
+    {
+     "title": "Docking",
+     "layout": {
+      "first": "Image!score_docking",
+      "second": {
+       "first": {
+        "first": "3D!docking",
+        "second": {
+         "first": "Image!front_docking",
+         "second": "Image!rear_docking",
+         "direction": "row",
+         "splitPercentage": 50
+        },
+        "direction": "column",
+        "splitPercentage": 55
+       },
+       "second": {
+        "first": "map!docking",
+        "second": "Plot!docking",
+        "direction": "column",
+        "splitPercentage": 58
+       },
+       "direction": "row",
+       "splitPercentage": 68
+      },
+      "direction": "column",
+      "splitPercentage": 16
+     }
+    },
+    {
+     "title": "Sprint",
+     "layout": {
+      "first": "Image!score_sprint",
+      "second": {
+       "first": {
+        "first": "3D!sprint",
+        "second": {
+         "first": "Image!front_sprint",
+         "second": "Image!rear_sprint",
+         "direction": "row",
+         "splitPercentage": 50
+        },
+        "direction": "column",
+        "splitPercentage": 55
+       },
+       "second": {
+        "first": "map!sprint",
+        "second": "Plot!sprint",
+        "direction": "column",
+        "splitPercentage": 58
+       },
+       "direction": "row",
+       "splitPercentage": 68
+      },
+      "direction": "column",
+      "splitPercentage": 16
+     }
+    },
+    {
+     "title": "Detection",
+     "layout": {
+      "first": {
+       "first": "Image!combined",
+       "second": {
+        "first": "Image!water",
+        "second": "Image!yolo",
+        "direction": "row",
+        "splitPercentage": 50
+       },
+       "direction": "column",
+       "splitPercentage": 58
+      },
+      "second": {
+       "first": "3D!lidar",
+       "second": "Image!rear2",
+       "direction": "column",
+       "splitPercentage": 52
+      },
+      "direction": "row",
+      "splitPercentage": 55
+     }
+    },
+    {
+     "title": "Rear detection",
+     "layout": {
+      "first": "Image!rear3",
+      "second": "Image!yolorear",
+      "direction": "row",
+      "splitPercentage": 50
+     }
+    }
+   ]
+  }
+ },
+ "globalVariables": {},
+ "userNodes": {},
+ "playbackConfig": {
+  "speed": 1
+ },
+ "layout": "Tab!raceday"
+}

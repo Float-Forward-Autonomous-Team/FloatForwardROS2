@@ -92,11 +92,179 @@ simulated and real sensors.
 [ROS_CHEATSHEET.md](documentation/ROS_CHEATSHEET.md) is the quick reference: every topic, message
 type and node.
 
+### Foxglove (viewing the boat's sensors)
+
+[Foxglove](https://foxglove.dev/) shows live ROS topics: camera images, the lidar point
+cloud, the GPS position and plots. It runs in your browser, with nothing to install, and
+connects to `foxglove_bridge`, which runs inside the container and streams the topics over a
+WebSocket on port 8765.
+
+**First time only.** The bridge is installed in the Docker image, so rebuild the image and
+the workspace:
+
+```bash
+make build     # installs foxglove_bridge and foxglove_msgs
+make down      # the next `make` command then starts a container from the new image
+make colcon    # registers the new nodes
+```
+
+If `make colcon` complains about `--merge-install`, your build volumes come from an older
+build. Run `make clean`, then `make colcon` again.
+
+**Every time.** Use two terminals:
+
+```bash
+make vrx WORLD=sydney_regatta   # terminal 1: the simulator; wait until the boat has spawned
+make race                       # terminal 2: foxglove_bridge plus the nodes the dashboard uses
+```
+
+`sydney_regatta` has no task, so the boat stays pinned to its start platform until `make race`
+releases it. Start `make race` soon after the boat appears, because the release only happens
+during the driver's first few seconds.
+
+**Warning:** `make race` also runs `circle_driver`, which frees the boat and drives it in
+circles. If you want to look at the sensors with the boat left alone, run `make foxglove` in
+terminal 2 instead. It starts only the bridge. Add `make obstacles` in a third terminal to get
+the ground-truth markers.
+
+**Connect Foxglove:**
+
+1. Open [app.foxglove.dev](https://app.foxglove.dev) in your browser and sign in if it asks you
+   to. If your browser won't connect, use the
+   [desktop app](https://foxglove.dev/download) instead; the steps are the same.
+2. Choose **Open connection**, then **Foxglove WebSocket**, and enter `ws://localhost:8765`.
+3. Import the team layout from the **Layouts** menu: **Import from file**, then pick
+   `foxglove/dashboard_layout.json` from this repo. You only need to do this once.
+
+The layout has four tabs:
+
+| Tab           | What it shows                                                         |
+|---------------|-----------------------------------------------------------------------|
+| `Race`        | Front left camera, 3D view, GPS map, engine thrust and angle          |
+| `Camera`      | Front left and front right cameras side by side                       |
+| `LiDAR`       | Point cloud with obstacle markers, far left camera                    |
+| `Boat status` | GPS map, VRX task info, plots of thrust, IMU and wind                 |
+
+**For perception work.** Use these topics:
+
+| Topic                                                                  | Type                         |
+|------------------------------------------------------------------------|------------------------------|
+| `/wamv/sensors/cameras/front_left_camera_sensor/optical/image_raw`     | `sensor_msgs/msg/Image`      |
+| `/wamv/sensors/cameras/front_right_camera_sensor/optical/image_raw`    | `sensor_msgs/msg/Image`      |
+| `/wamv/sensors/cameras/far_left_camera_sensor/optical/image_raw`       | `sensor_msgs/msg/Image`      |
+| `/wamv/sensors/lidars/lidar_wamv_sensor/points`                        | `sensor_msgs/msg/PointCloud2`|
+| `/obstacles/markers` (simulation only: Gazebo's true obstacle positions) | `visualization_msgs/msg/MarkerArray` |
+
+`/obstacles/markers` is ground truth, so you can compare your detections against it. It only
+exists in simulation. Any topic your own node publishes shows up in Foxglove automatically,
+so you can add it to a panel without changing the bridge.
+
+**The other commands:**
+
+```bash
+make foxglove   # only foxglove_bridge
+make obstacles  # only the ground-truth obstacle markers
+make circles    # only the circle driver; change it with THRUST=<newtons> STEER=<radians>
+make track      # only the GPS track, as GeoJSON on /gps_track for a Map panel
+make race THRUST=800 STEER=0.2   # all of it, with a different circle
+```
+
+**Race day: all four AI Class races.** One command runs the slalom, the figure of 8, docking and
+the sprint one after another. The 2027 courses are not published yet, so they follow the 2025
+and 2026 MEBC race descriptions:
+
+| Race | What the boat does | Scored on |
+|---|---|---|
+| Slalom | Weaves through four buoys 22 m apart, rounds a green end buoy, weaves back | Time, gates on the right side, buoys touched |
+| Figure of 8 | Loops round two marks 40 m apart, one anticlockwise and one clockwise | Time, marks on the right side, distance off the planned line |
+| Docking | Leaves its berth through two entry buoys, rounds a mark, comes back and stops in the berth | Time to stop, gates, distance and angle off the berth centre, walls touched |
+| Sprint | Dashes to a green buoy 150 m away; the bearing is drawn at random and told only at the start | Time |
+
+The boat follows the known buoy positions on GPS and IMU. It starts with a 30 m run away from
+the shore. After each race it brakes and turns back toward open water if needed. The next
+course is then placed ahead of it. The perception nodes run alongside and show what they see,
+but they do not steer.
+
+```bash
+make colcon           # first time, and after pulling this change (new node)
+make perception-deps  # YOLO and water segmentation; again after every `make down`
+make vrx-race   # terminal 1: simulator with a front and a rear camera, and lighter sensors
+make races      # terminal 2, once the boat has spawned
+```
+
+Import `foxglove/race_day_layout.json` in Foxglove. It has one page per race:
+
+| Tab | What it shows |
+|---|---|
+| `Race day` | Table of every race (state, time, gates, touches), the race being run, all courses in 3D and on the map, both cameras |
+| `Slalom`, `Figure of 8`, `Docking`, `Sprint` | That race's scoreboard, its course in 3D with the boat and lidar, its course on the map, both cameras, a speed plot |
+| `Detection`, `Rear detection` | The perception views, as in the slalom layout |
+
+A race's tab shows `UP NEXT` until its turn. After the race it keeps the final score and the
+track the boat drove.
+
+| Command | Runs |
+|---|---|
+| `make races` | All four, in the order above |
+| `make races RACES=docking` | One race; any comma-separated list works, e.g. `RACES=figure8,sprint` |
+| `make slalom` | Only the slalom (same as `make races RACES=slalom`) |
+| `make races PERCEPTION=false` | Without the perception nodes (faster) |
+
+Course sizes, speeds and steering gains are in `boat/config/race_day.yaml`. Values marked
+`[TODO]` there are guesses until the organisers publish the 2027 courses. Each race stops after
+`time_limit` (300 s) if it cannot finish. To race again, stop both terminals with Ctrl+C and
+start again, so the boat is back on its start platform. The race topics are `/race/<race>/...`
+for each race and `/race/...` for the race being run; see
+[ROS_CHEATSHEET.md](documentation/ROS_CHEATSHEET.md).
+
+The slalom-only layout `foxglove/slalom_layout.json` still works with `make slalom`.
+
+| Node | Shows | Needs |
+|---|---|---|
+| `lidar_obstacles` | obstacle boxes on `/perception/obstacle_markers` | nothing extra |
+| `yolo_detector` | `/perception/yolo_overlay` | `models/buoys_best.pt` (from Jana) or `models/yolo26s.pt` |
+| `water_segmentation` | `/perception/water_mask`, `/perception/water_overlay` | `models/ewasr_resnet18_lars.onnx` (from Antonio) or `models/ewasr_resnet18.onnx` |
+| `combined_overlay` | detections and segmentation in one picture | the YOLO node |
+| `water_scan` | distances on `/perception/water_scan` | the segmentation node |
+
+The nodes come from branch `perception/first-nodes`. Model files are not in git. A camera node that
+cannot start is left out with a message. `PERCEPTION=false` runs without any of them;
+`REAR_DETECTION=true` adds YOLO on the rear camera. Stock YOLO does not know our buoys.
+
+`make races` and `make slalom` also start the read-only bridge for the public live page (port 8766), with the front
+and the rear camera, a thinned top-down lidar scan (`public_lidar`, 2 scans a second) and the figures of
+the race being run on `/race/progress`; `make live` then shows the race on http://localhost:8090. The page's
+Sensors view (USV-01 only; the Energy boat has no camera) shows each camera and the lidar, and the
+Performance view shows the race, the distance off the planned path, the detector, the cameras and
+the lidar. While nothing is streaming, the page loops a recorded slalom. To record a new one:
+
+```bash
+make vrx-race      # terminal 1: wait until the boat has spawned
+make record        # terminal 2: stops by itself after the finish
+make slalom PERCEPTION=false   # terminal 3
+make replay-data   # afterwards: writes the race into live/data/usv01, at the boat's true speed
+```
+
+**If something doesn't work:**
+
+- **`port is already allocated`:** another container is using port 6080 or 8765, often a second
+  copy of this repo. Find it with `docker ps` and stop it first.
+- **Foxglove can't connect:** make sure `make race` or `make foxglove` is still running. Only
+  one bridge can use the port, so don't run both at once.
+- **`Package 'foxglove_bridge' not found`:** the container uses the old image. Run the
+  first-time steps above.
+- **`foxglove_msgs` or `obstacle_truth` errors after switching branches:** run `make colcon`.
+
+### Next steps
+
+The checklist of what is left to do is in [NEXT_STEPS.md](NEXT_STEPS.md).
+
 ## Repo layout
 
 ```
 FloatForwardROS2/
 ├── README.md
+├── NEXT_STEPS.md              what is left to do
 ├── Dockerfile                 the environment: ROS 2 Jazzy + colcon + rosdep + Gazebo + noVNC
 ├── docker/                    supervisord.conf + entrypoint.sh for the in-container GUI stack
 ├── compose.yml
@@ -108,6 +276,7 @@ FloatForwardROS2/
 ├── documentation/
 │   ├── SIMULATION.md          how the VRX simulation works
 │   └── ROS_CHEATSHEET.md      every topic, message type and node
+├── foxglove/                  Foxglove layouts: dashboard_layout.json, slalom_layout.json, race_day_layout.json
 ├── scripts/                   helper scripts run by the Makefile (apply_boat_params.py, apply_environment.py)
 └── boat/                      ROS 2 package (ament_python)
     ├── package.xml            dependencies + build type
