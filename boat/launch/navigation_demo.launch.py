@@ -82,9 +82,9 @@ def generate_launch_description():
             ),
             Node(
                 package="boat",
-                executable="local_planner",
-                name="local_planner",
-                parameters=[{"use_sim_time": True}],
+                executable="dwa_local_planner",
+                name="dwa_local_planner",
+                parameters=[{"use_sim_time": True, "inflation_radius_m": inflation_radius}],
                 output="screen",
             ),
             Node(
@@ -98,7 +98,18 @@ def generate_launch_description():
                 package="boat",
                 executable="local_spline_guidance",
                 name="local_spline_guidance",
-                parameters=[{"use_sim_time": True}],
+                parameters=[
+                    {
+                        "use_sim_time": True,
+                        "inflation_radius_m": inflation_radius,
+                        # Follow the DWA trajectory as it is: keep its curve, steer
+                        # at a point a short way along it, at the speed DWA chose.
+                        "simplify_path": False,
+                        "lookahead_distance_m": 3.5,  # tune in sim
+                        "use_planner_speed": True,
+                        "update_rate_hz": 10.0,
+                    }
+                ],
                 output="screen",
             ),
             

@@ -79,6 +79,9 @@ class LocalSplineGuidance(Node):
         self.declare_parameter("slowdown_distance_m", 10.0)
         # Must equal the global planner's inflation_radius_m; the demo launch sets both.
         self.declare_parameter("inflation_radius_m", 3.0)
+        self.declare_parameter("simplify_path", True)
+        self.declare_parameter("use_planner_speed", False)
+        self.declare_parameter("update_rate_hz", 1.0)
 
         self.grid = None
         self.clearance = None
@@ -87,6 +90,7 @@ class LocalSplineGuidance(Node):
         self.route = None
         self.last_status = None
         self.completed_goal = None
+        self.planner_speed = None
 
         map_qos = QoSProfile(
             depth=1,  # keep only the last
@@ -97,6 +101,7 @@ class LocalSplineGuidance(Node):
         self.create_subscription(OccupancyGrid, "/world_model/static_map", self._on_map, map_qos)
         self.create_subscription(Odometry, "/localization/odometry", self._on_odometry, 10)
         self.create_subscription(Path, "/planning/local_path", self._on_route, map_qos)
+        self.create_subscription(Float64, "/planning/local_speed", self._on_planner_speed, 10)
         self.spline_pub = self.create_publisher(Path, "/planning/smoothed_path", map_qos)
         self.path_visualization_pub = self.create_publisher(
             MarkerArray, "/planning/path_visualization", map_qos
@@ -104,7 +109,7 @@ class LocalSplineGuidance(Node):
         self.target_pub = self.create_publisher(PoseArray, "/guidance/target_position", 10)
         self.velocity_pub = self.create_publisher(Float64, "/guidance/target_velocity", 10)
         self.status = StatusReporter(self, "/guidance/status")
-        self.create_timer(1.0, self._update)
+        self.create_timer(1.0 / self.get_parameter("update_rate_hz").value, self._update)
 
         self.get_logger().info(
             "Local spline guidance started; publishes controller targets, not actuator commands"
@@ -132,6 +137,9 @@ class LocalSplineGuidance(Node):
 
     def _on_route(self, message):
         self.route = message
+
+    def _on_planner_speed(self, message):
+        self.planner_speed = message.data
 
     def _path_end(self):
         """Return the last point of the current path, the goal guidance reports on."""
@@ -208,6 +216,7 @@ class LocalSplineGuidance(Node):
             info.origin.position.x,
             info.origin.position.y,
             info.resolution,
+            simplify=self.get_parameter("simplify_path").value,
         )
         if not spline:
             self._publish_empty("No collision-free smoothed path exists")
@@ -276,7 +285,13 @@ class LocalSplineGuidance(Node):
         target.poses.append(pose)
         self.target_pub.publish(target)
 
-        target_speed = speed * min(1.0, goal_distance / slowdown_distance)
+        if self.get_parameter("use_planner_speed").value:
+            # The DWA chose this speed and checked it is safe; it also handles
+            # stopping at the real goal, so no slowdown here.
+            target_speed = self.planner_speed if self.planner_speed is not None else 0.0
+        else:
+            target_speed = speed * min(1.0, goal_distance / slowdown_distance)
+        
         self.velocity_pub.publish(Float64(data=float(target_speed)))
         self.status.report(NavigationStatus.ACTIVE, goal_point, "Following path")
         if self.last_status != "publishing":

@@ -103,8 +103,11 @@ def catmull_rom_spline(points, sample_spacing):
     return sampled
 
 
-def generate_safe_spline(points, passable, origin_x, origin_y, resolution):
+def generate_safe_spline(points, passable, origin_x, origin_y, resolution, simplify = True):
     """Smooth a simplified route; fall back to its collision-checked polyline."""
+    if not simplify:
+        route = [(float(x), float(y)) for x, y in points]
+        return route if _path_is_free(route, passable, origin_x, origin_y, resolution) else []
     simplified = simplify_path(points, passable, origin_x, origin_y, resolution)
     if not simplified:
         return []
